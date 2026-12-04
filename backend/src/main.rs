@@ -1,11 +1,16 @@
 mod auth;
+#[cfg(test)]
+mod bench;
 mod db;
 mod deps;
+mod dast;
 mod fixer;
+mod osv;
 mod report;
 mod rules;
 mod scanner;
 mod state;
+mod taint;
 
 use auth::{err, require_user, ApiError};
 use axum::body::Body;
@@ -109,6 +114,10 @@ async fn main() {
         .route("/api/scans", get(list_scans))
         .route("/api/scans/upload", post(upload))
         .route("/api/scans/github", post(github))
+        .route("/api/scans/url", post(scan_url))
+        .route("/api/sites", get(list_sites).post(add_site))
+        .route("/api/sites/{id}", axum::routing::delete(delete_site))
+        .route("/api/sites/{id}/verify", post(verify_site))
         .route("/api/scans/{id}", get(get_scan).delete(delete_scan))
         .route("/api/scans/{id}/events", get(events))
         .route("/api/scans/{id}/report", get(get_report))
@@ -246,6 +255,70 @@ async fn github(State(state): State<Shared>, headers: HeaderMap, Json(req): Json
     Ok(Json(json!({ "id": scan.id })))
 }
 
+// ───────────────────────── Live URL scans ─────────────────────────
+
+#[derive(Deserialize)]
+struct SiteReq {
+    url: String,
+}
+
+async fn list_sites(State(state): State<Shared>, headers: HeaderMap) -> Result<Json<serde_json::Value>, ApiError> {
+    let user = require_user(&state, &headers)?;
+    Ok(Json(json!({ "sites": state.db.sites(user.id), "verify_file": dast::VERIFY_FILE, "verify_meta": dast::VERIFY_META })))
+}
+
+async fn add_site(State(state): State<Shared>, headers: HeaderMap, Json(req): Json<SiteReq>) -> Result<Json<serde_json::Value>, ApiError> {
+    let user = require_user(&state, &headers)?;
+    let origin = dast::normalize_origin(&req.url).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+    if state.db.sites(user.id).len() >= 20 {
+        return Err(err(StatusCode::BAD_REQUEST, "You can add up to 20 sites"));
+    }
+    let token = format!("sts-{}", &auth::random_token()[..32]);
+    let site = state.db.add_site(user.id, &origin, &token).ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "Could not save the site"))?;
+    Ok(Json(json!({ "site": site, "verify_file": dast::VERIFY_FILE, "verify_meta": dast::VERIFY_META })))
+}
+
+async fn delete_site(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, ApiError> {
+    let user = require_user(&state, &headers)?;
+    state.db.delete_site(user.id, id);
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn verify_site(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, ApiError> {
+    let user = require_user(&state, &headers)?;
+    if !auth::rate_ok(&state, format!("verify:{}", user.id), 20, Duration::from_secs(600)) {
+        return Err(err(StatusCode::TOO_MANY_REQUESTS, "Too many verification attempts. Try again in a few minutes."));
+    }
+    let site = state.db.sites(user.id).into_iter().find(|s| s.id == id).ok_or_else(|| err(StatusCode::NOT_FOUND, "Site not found"))?;
+    let (origin, token) = (site.origin.clone(), site.token.clone());
+    let ok = tokio::task::spawn_blocking(move || dast::verify_ownership(&origin, &token))
+        .await
+        .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+    if ok {
+        state.db.site_verified(id);
+        Ok(Json(json!({ "verified": true })))
+    } else {
+        Err(err(StatusCode::BAD_REQUEST, format!("Verification token not found on {}. Add the meta tag to your home page or upload the file, deploy, and try again.", site.origin)))
+    }
+}
+
+#[derive(Deserialize)]
+struct UrlScanReq {
+    site_id: i64,
+}
+
+async fn scan_url(State(state): State<Shared>, headers: HeaderMap, Json(req): Json<UrlScanReq>) -> Result<Json<serde_json::Value>, ApiError> {
+    let user = require_user(&state, &headers)?;
+    let site = state.db.sites(user.id).into_iter().find(|s| s.id == req.site_id).ok_or_else(|| err(StatusCode::NOT_FOUND, "Site not found"))?;
+    if !site.verified {
+        return Err(err(StatusCode::FORBIDDEN, "Verify that you own this site before scanning it"));
+    }
+    let scan = new_scan(&state, &user, format!("Live: {}", site.origin))?;
+    start(state.clone(), scan.clone(), scanner::Job::Url(site.origin));
+    Ok(Json(json!({ "id": scan.id })))
+}
+
 async fn list_scans(State(state): State<Shared>, headers: HeaderMap) -> Result<Json<serde_json::Value>, ApiError> {
     let user = require_user(&state, &headers)?;
     let since = db::now_ts() - auth::plan_of(&user).history_days as i64 * 86_400;
@@ -359,7 +432,7 @@ async fn fix(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<Str
     }
     let project = scan.project_dir.lock().unwrap().clone().ok_or_else(|| err(StatusCode::GONE, "Project files are no longer available"))?;
     let ids: Option<HashSet<String>> = body.and_then(|b| b.0.ids).filter(|v| !v.is_empty()).map(|v| v.into_iter().collect());
-    let result = tokio::task::spawn_blocking(move || fixer::build_fixed_zip(&project, &snap.findings, ids.as_ref()))
+    let result = tokio::task::spawn_blocking(move || fixer::build_fixed_zip(&project, &snap.findings, ids.as_ref(), osv::enabled()))
         .await
         .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e))?;

@@ -1,0 +1,296 @@
+{
+ "expected": [
+  {
+   "id": "hono-sqli",
+   "file": "hono/index.ts",
+   "contains": [
+    "sql.unsafe("
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "hono-path",
+   "file": "hono/index.ts",
+   "contains": [
+    "fs.readFile(`./avatars/"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "hono-cmdi",
+   "file": "hono/index.ts",
+   "contains": [
+    "spawnSync(\"sh\""
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "hono-ssrf",
+   "file": "hono/index.ts",
+   "contains": [
+    "fetch(feedUrl)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "flask-secret",
+   "file": "flask/app.py",
+   "contains": [
+    "app.secret_key = "
+   ],
+   "category": [
+    "Secrets",
+    "Authentication"
+   ]
+  },
+  {
+   "id": "flask-sqli",
+   "file": "flask/app.py",
+   "contains": [
+    "conn.execute(\"SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "flask-ssti",
+   "file": "flask/app.py",
+   "contains": [
+    "render_template_string("
+   ],
+   "category": [
+    "Template Injection"
+   ]
+  },
+  {
+   "id": "flask-redirect",
+   "file": "flask/app.py",
+   "contains": [
+    "redirect(request.args.get"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "flask-cmdi",
+   "file": "flask/app.py",
+   "contains": [
+    "subprocess.check_output("
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "flask-path",
+   "file": "flask/app.py",
+   "contains": [
+    "send_file(\"invoices/\" + filename)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "flask-debug",
+   "file": "flask/app.py",
+   "contains": [
+    "debug=True"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "laravel-sqli",
+   "file": "laravel/app/Http/Controllers/UserController.php",
+   "contains": [
+    "DB::select(\"SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "laravel-mass",
+   "file": "laravel/app/Http/Controllers/UserController.php",
+   "contains": [
+    "$user->update($request->all())"
+   ],
+   "category": [
+    "Mass Assignment"
+   ]
+  },
+  {
+   "id": "laravel-lfi",
+   "file": "laravel/app/Http/Controllers/UserController.php",
+   "contains": [
+    "include(\"pages/\""
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "laravel-xss",
+   "file": "laravel/app/Http/Controllers/UserController.php",
+   "contains": [
+    "echo \"Hello \" . $_GET"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "gin-sqli",
+   "file": "gin/main.go",
+   "contains": [
+    "db.Query(fmt.Sprintf"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "gin-cmdi",
+   "file": "gin/main.go",
+   "contains": [
+    "exec.Command(\"sh\""
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "gin-ssrf",
+   "file": "gin/main.go",
+   "contains": [
+    "http.Get(target)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "svelte-sqli",
+   "file": "sveltekit/src/routes/api/export/+server.ts",
+   "contains": [
+    "db.query(`SELECT * FROM ${table}"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "svelte-client-admin",
+   "file": "sveltekit/src/routes/admin/+page.svelte",
+   "contains": [
+    "localStorage.getItem(\"isAdmin\")"
+   ],
+   "category": [
+    "Authentication",
+    "Access Control"
+   ]
+  },
+  {
+   "id": "svelte-html",
+   "file": "sveltekit/src/routes/admin/+page.svelte",
+   "contains": [
+    "{@html data.announcement}"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "edge-service-role-jwt",
+   "file": "edge/supabase/functions/invite/index.ts",
+   "contains": [
+    "eyJhbGciOiJIUzI1NiIs"
+   ],
+   "category": [
+    "Secrets"
+   ]
+  },
+  {
+   "id": "edge-cors-wildcard",
+   "file": "edge/supabase/functions/invite/index.ts",
+   "contains": [
+    "\"Access-Control-Allow-Origin\": \"*\""
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "edge-invite-no-auth",
+   "file": "edge/supabase/functions/invite/index.ts",
+   "contains": [
+    "inviteUserByEmail(email)",
+    "Deno.serve"
+   ],
+   "category": [
+    "Access Control",
+    "Authentication"
+   ]
+  },
+  {
+   "id": "fb-setrole-no-auth",
+   "file": "firebase/functions/index.js",
+   "contains": [
+    "setCustomUserClaims(req.body.uid"
+   ],
+   "category": [
+    "Access Control",
+    "Authentication",
+    "Mass Assignment"
+   ]
+  },
+  {
+   "id": "fb-xss",
+   "file": "firebase/functions/index.js",
+   "contains": [
+    "res.send(`<p>${req.query.msg}"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "fb-eval",
+   "file": "firebase/functions/index.js",
+   "contains": [
+    "eval(req.query.expr)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "fb-rules-time",
+   "file": "firebase/firestore.rules",
+   "contains": [
+    "request.time < timestamp.date"
+   ],
+   "category": [
+    "Access Control"
+   ]
+  }
+ ],
+ "safe": {
+  "files": [
+   "safe.py"
+  ],
+  "lines": []
+ }
+}

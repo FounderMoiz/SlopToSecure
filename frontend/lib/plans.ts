@@ -18,11 +18,11 @@ export const PLAN_COPY: PlanCopy[] = [
   {
     id: "free",
     name: "Free",
-    tagline: "Find every bug in your AI-built app",
+    tagline: "Find the security bugs in your AI-built app",
     price: { week: 0, month: 0 },
     scans: { week: 5, month: 5 },
     star: null,
-    features: ["All 25 attack modules", "Live attack terminal", "Every bug explained, with a secure example", "Shareable HTML report", "Full Attack Library", "7-day scan history"],
+    features: ["All 25 attack modules + data-flow tracing", "Live CVE database for your packages", "Live website scan (verified sites)", "Every bug explained, with a secure example", "Shareable HTML report", "7-day scan history"],
     missing: ["Auto-fix", "Fix verification"],
   },
   {

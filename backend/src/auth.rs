@@ -90,7 +90,7 @@ pub fn scans_used(state: &Shared, user: &User) -> i64 {
 }
 
 // ───────────────────────── Helpers ─────────────────────────
-fn random_token() -> String {
+pub fn random_token() -> String {
     let mut b = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut b);
     hex::encode(b)

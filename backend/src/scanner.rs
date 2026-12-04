@@ -1,5 +1,6 @@
 use crate::deps;
 use crate::report;
+use crate::taint;
 use crate::rules::{Category, CtxLine, Finding, Lang, Rule, Severity, ALL_CATEGORIES, RULES};
 use crate::state::{Scan, Stats, Status};
 use std::collections::{BTreeMap, HashSet};
@@ -26,6 +27,8 @@ pub const SKIP_DIRS: &[&str] = &[
 pub enum Job {
     Zip(PathBuf),
     Git { url: String, token: Option<String> },
+    /// Live scan of a verified site origin.
+    Url(String),
 }
 
 pub struct SourceFile {
@@ -51,6 +54,12 @@ fn pause() {
 }
 
 fn pipeline(scan: &Scan, job: Job, started: Instant) -> Result<(), String> {
+    if let Job::Url(origin) = &job {
+        let (mut findings, stats) = crate::dast::run(scan, origin, started)?;
+        findings.sort_by(|a, b| a.severity.cmp(&b.severity).then(a.file.cmp(&b.file)));
+        finish(scan, findings, stats);
+        return Ok(());
+    }
     let project_root = scan.workdir.join("project");
     fs::create_dir_all(&project_root).map_err(|e| e.to_string())?;
 
@@ -67,6 +76,7 @@ fn pipeline(scan: &Scan, job: Job, started: Instant) -> Result<(), String> {
             clone_repo(&url, token.as_deref(), &project_root)?;
             scan.log("ok", "Repository cloned");
         }
+        Job::Url(_) => unreachable!("handled above"),
     }
 
     let project = unwrap_single_dir(&project_root);
@@ -96,7 +106,7 @@ fn pipeline(scan: &Scan, job: Job, started: Instant) -> Result<(), String> {
     }
     pause();
 
-    let a = analyze(&files, &frameworks, &|level, msg| scan.log(level, msg), true);
+    let a = analyze_with(&files, &frameworks, &|level, msg| scan.log(level, msg), true, crate::osv::enabled());
     let (findings, checks, modules_run, packages_checked) = (a.findings, a.checks, a.modules_run, a.packages_checked);
 
     let stats = Stats {
@@ -111,6 +121,11 @@ fn pipeline(scan: &Scan, job: Job, started: Instant) -> Result<(), String> {
         duration_ms: started.elapsed().as_millis(),
     };
 
+    finish(scan, findings, stats);
+    Ok(())
+}
+
+fn finish(scan: &Scan, findings: Vec<Finding>, stats: Stats) {
     let counts = report::Counts::from(&findings);
     let (score, grade) = report::score(&findings);
     scan.log("info", "────────────────────────────────────────────");
@@ -125,7 +140,6 @@ fn pipeline(scan: &Scan, job: Job, started: Instant) -> Result<(), String> {
     scan.log("ok", format!("Security score: {score}/100  (grade {grade})   Completed in {:.2}s", stats.duration_ms as f64 / 1000.0));
     scan.complete(findings, stats);
     scan.log("done", "completed");
-    Ok(())
 }
 
 pub struct Analysis {
@@ -137,7 +151,13 @@ pub struct Analysis {
 
 /// Runs every attack module over already-indexed files. Used by the live scan (with logging and
 /// pacing) and by fix verification (silent re-scan of the patched project).
+#[allow(dead_code)]
 pub fn analyze(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'static str, String), paced: bool) -> Analysis {
+    analyze_with(files, frameworks, log, paced, false)
+}
+
+/// `online`: also query the OSV.dev vulnerability database for dependency CVEs.
+pub fn analyze_with(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'static str, String), paced: bool, online: bool) -> Analysis {
     let mut findings: Vec<Finding> = Vec::new();
     let mut checks: u64 = 0;
     let mut modules_run = 0usize;
@@ -149,6 +169,9 @@ pub fn analyze(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'stati
         .filter(|c| !matches!(c, Category::Dependencies | Category::Infrastructure))
         .collect();
     let total_modules = ALL_CATEGORIES.len();
+    // Data-flow traces, computed once per file and reported by the matching module.
+    let traces: Vec<Vec<taint::Hit>> = files.iter().map(taint::trace).collect();
+    checks += files.iter().filter(|f| !traces.is_empty() && matches!(f.lang, Lang::Js | Lang::Py | Lang::Php | Lang::Go | Lang::Ruby | Lang::Java)).map(|f| f.content.lines().count() as u64 * 45).sum::<u64>();
 
     for cat in line_categories {
         modules_run += 1;
@@ -195,6 +218,22 @@ pub fn analyze(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'stati
                 }
             }
         }
+        // Data-flow (taint) findings for this module, unless a signature already flagged that line.
+        let mut flagged: HashSet<(String, usize)> = findings[before..].iter().map(|x| (x.file.clone(), x.line)).collect();
+        for (fi, hits) in traces.iter().enumerate() {
+            let f = &files[fi];
+            let lines: Vec<&str> = f.content.lines().collect();
+            for h in hits.iter().filter(|h| h.cat == cat) {
+                if findings.len() >= MAX_FINDINGS || !flagged.insert((f.rel.clone(), h.line + 1)) {
+                    continue;
+                }
+                idx += 1;
+                if findings.len() - before < LOG_PER_MODULE {
+                    log("vuln", format!("  ✗ [{}] {} → {}:{}  (data-flow)", h.sev.label(), h.title, f.rel, h.line + 1));
+                }
+                findings.push(taint_finding(idx, h, f, &lines));
+            }
+        }
         let found = findings.len() - before;
         if found > LOG_PER_MODULE {
             log("vuln", format!("  … and {} more", found - LOG_PER_MODULE));
@@ -215,10 +254,33 @@ pub fn analyze(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'stati
     modules_run += 1;
     log(
         "attack",
-        format!("[{modules_run:02}/{total_modules}] Attack module: {}  ({} known advisories)", Category::Dependencies.name(), deps::advisory_count()),
+        format!(
+            "[{modules_run:02}/{total_modules}] Attack module: {}  ({})",
+            Category::Dependencies.name(),
+            if online { "live OSV.dev database".to_string() } else { format!("{} built-in advisories", deps::advisory_count()) }
+        ),
     );
-    let (dep_findings, packages_checked) = deps::audit(&files, &mut idx);
-    checks += (packages_checked * deps::advisory_count()) as u64;
+    let osv = if online {
+        log("info", "  Querying the OSV.dev vulnerability database (package names + versions only)...".into());
+        crate::osv::audit(files, &mut idx)
+    } else {
+        None
+    };
+    let (dep_findings, packages_checked) = match osv {
+        Some(r) => {
+            log("ok", format!("  OSV.dev: {} packages checked live, {} published advisories match", r.packages, r.advisories));
+            checks += r.packages as u64 * 1000;
+            (r.findings, r.packages)
+        }
+        None => {
+            if online {
+                log("warn", "  OSV.dev unreachable: using the built-in advisory list".into());
+            }
+            let (f, n) = deps::audit(files, &mut idx);
+            checks += (n * deps::advisory_count()) as u64;
+            (f, n)
+        }
+    };
     log("info", format!("  Checked {packages_checked} declared packages"));
     for f in &dep_findings {
         log("vuln", format!("  ✗ [{}] {} → {}:{}", f.severity.label(), f.title, f.file, f.line));
@@ -332,6 +394,32 @@ fn build_finding(idx: usize, r: &Rule, f: &SourceFile, lines: &[&str], i: usize,
     }
 }
 
+fn taint_finding(idx: usize, h: &taint::Hit, f: &SourceFile, lines: &[&str]) -> Finding {
+    let line = lines.get(h.line).copied().unwrap_or("");
+    let lo = h.line.saturating_sub(3);
+    let hi = (h.line + 4).min(lines.len());
+    let context = (lo..hi).map(|j| CtxLine { n: j + 1, text: lines[j].chars().take(400).collect(), hit: j == h.line }).collect();
+    Finding {
+        id: format!("T{idx}"),
+        rule_id: h.rule_id.into(),
+        title: h.title.clone(),
+        category: h.cat.name().into(),
+        owasp: h.cat.owasp().into(),
+        severity: h.sev,
+        cwe: h.cwe.into(),
+        file: f.rel.clone(),
+        line: h.line + 1,
+        snippet: line.trim().chars().take(400).collect(),
+        context,
+        description: h.desc.clone(),
+        fix_hint: h.fix.into(),
+        secure_example: h.example.into(),
+        fixed_line: None,
+        auto_fixable: false,
+        original_line: line.to_string(),
+    }
+}
+
 fn infra_finding(idx: &mut usize, id: &str, sev: Severity, cwe: &str, file: &str, title: &str, desc: &str, fix: &str, example: &str) -> Finding {
     *idx += 1;
     Finding {
@@ -436,29 +524,45 @@ fn infra_checks(files: &[SourceFile], frameworks: &[String], idx: &mut usize) ->
         }
     }
 
-    // Supabase: tables without RLS
-    if has_fw("Supabase") {
-        let sql_all: String = files.iter().filter(|f| f.lang == Lang::Sql).map(|f| f.content.to_lowercase()).collect::<Vec<_>>().join("\n");
-        let re_table = regex::Regex::new(r"create\s+table\s+(if\s+not\s+exists\s+)?([a-z0-9_.\x22]+)").unwrap();
-        let mut missing = Vec::new();
-        for c in re_table.captures_iter(&sql_all) {
-            let t = c[2].replace('"', "");
-            let short = t.rsplit('.').next().unwrap_or(&t).to_string();
-            let enabled = sql_all.contains(&format!("{t} enable row level security"))
-                || sql_all.contains(&format!("{short} enable row level security"))
-                || sql_all.contains(&format!("\"{short}\" enable row level security"));
-            if !enabled && !missing.contains(&short) {
-                missing.push(short);
+    // Supabase / Postgres: every table must have RLS enabled. Reported at each CREATE TABLE line.
+    let sql_files: Vec<&SourceFile> = files.iter().filter(|f| f.lang == Lang::Sql).collect();
+    let sql_all: String = sql_files.iter().map(|f| f.content.to_lowercase()).collect::<Vec<_>>().join("\n");
+    let supabase_like = has_fw("Supabase") || sql_files.iter().any(|f| f.rel.contains("supabase")) || sql_all.contains("auth.uid()") || sql_all.contains("row level security");
+    if supabase_like {
+        let re_table = regex::Regex::new(r"(?i)create\s+table\s+(?:if\s+not\s+exists\s+)?([a-z0-9_.\x22]+)").unwrap();
+        for f in &sql_files {
+            for (i, line) in f.content.lines().enumerate() {
+                let Some(c) = re_table.captures(line) else { continue };
+                let t = c[1].replace('"', "").to_lowercase();
+                let short = t.rsplit('.').next().unwrap_or(&t).to_string();
+                let enabled = [format!("{t} enable row level security"), format!("{short} enable row level security"), format!("\"{short}\" enable row level security")]
+                    .iter()
+                    .any(|p| sql_all.contains(p.as_str()));
+                if enabled {
+                    continue;
+                }
+                *idx += 1;
+                out.push(Finding {
+                    id: format!("I{idx}"),
+                    rule_id: "infra-supabase-no-rls".into(),
+                    title: format!("Table `{short}` has no Row Level Security"),
+                    category: Category::AccessControl.name().into(),
+                    owasp: Category::AccessControl.owasp().into(),
+                    severity: Severity::Critical,
+                    cwe: "CWE-284".into(),
+                    file: f.rel.clone(),
+                    line: i + 1,
+                    snippet: line.trim().to_string(),
+                    context: vec![CtxLine { n: i + 1, text: line.to_string(), hit: true }],
+                    description: "The Supabase anon key ships to every browser. A table without RLS can be read, modified or deleted by anyone who opens DevTools. This is the most common critical bug in AI-built apps (Lovable, Bolt, v0).".into(),
+                    fix_hint: "Enable RLS on the table and add policies that check auth.uid().".into(),
+                    secure_example: format!("alter table {t} enable row level security;
+create policy \"own rows\" on {t} for all using (auth.uid() = user_id);"),
+                    fixed_line: None,
+                    auto_fixable: false,
+                    original_line: line.to_string(),
+                });
             }
-        }
-        if !missing.is_empty() {
-            out.push(infra_finding(
-                idx, "infra-supabase-no-rls", Severity::High, "CWE-284", "supabase/migrations",
-                &format!("Supabase tables without Row Level Security: {}", missing.join(", ")),
-                "The Supabase anon key ships to every browser. Any table without RLS can be read, modified or deleted by anyone who opens DevTools. This is the most common critical bug in AI-built apps (Lovable, Bolt, v0).",
-                "Enable RLS on every table and add policies that check auth.uid().",
-                "alter table profiles enable row level security;\ncreate policy \"own rows\" on profiles for all using (auth.uid() = user_id);",
-            ));
         }
     }
     out

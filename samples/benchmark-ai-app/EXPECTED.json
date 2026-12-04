@@ -1,0 +1,650 @@
+{
+ "expected": [
+  {
+   "id": "sqli-route-template",
+   "file": "web/app/api/users/[id]/route.ts",
+   "contains": [
+    "SELECT id, email",
+    "db.query(sql)"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "route-delete-no-auth",
+   "file": "web/app/api/users/[id]/route.ts",
+   "contains": [
+    "export async function DELETE"
+   ],
+   "category": [
+    "Access Control",
+    "Authentication"
+   ]
+  },
+  {
+   "id": "action-mass-assignment",
+   "file": "web/app/actions.ts",
+   "contains": [
+    "prisma.user.update",
+    "Object.fromEntries(formData)"
+   ],
+   "category": [
+    "Mass Assignment",
+    "Access Control"
+   ]
+  },
+  {
+   "id": "action-no-auth",
+   "file": "web/app/actions.ts",
+   "contains": [
+    "export async function updateProfile",
+    "\"use server\""
+   ],
+   "category": [
+    "Access Control",
+    "Authentication"
+   ]
+  },
+  {
+   "id": "prisma-raw-unsafe",
+   "file": "web/app/actions.ts",
+   "contains": [
+    "$queryRawUnsafe"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "ssrf-link-preview",
+   "file": "web/app/api/preview/route.ts",
+   "contains": [
+    "fetch(target",
+    "new URL(url)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "prompt-injection-concat",
+   "file": "web/app/api/chat/route.ts",
+   "contains": [
+    "const systemPrompt"
+   ],
+   "category": [
+    "AI / LLM"
+   ]
+  },
+  {
+   "id": "llm-output-exec",
+   "file": "web/app/api/chat/route.ts",
+   "contains": [
+    "new Function(answer"
+   ],
+   "category": [
+    "Code Injection",
+    "AI / LLM"
+   ]
+  },
+  {
+   "id": "webhook-no-signature",
+   "file": "web/app/api/webhook/route.ts",
+   "contains": [
+    "export async function POST",
+    "const event = await req.json()"
+   ],
+   "category": [
+    "Authentication",
+    "Access Control"
+   ]
+  },
+  {
+   "id": "open-redirect-next",
+   "file": "web/app/login/page.tsx",
+   "contains": [
+    "router.push(next"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "token-in-localstorage",
+   "file": "web/app/login/page.tsx",
+   "contains": [
+    "localStorage.setItem(\"access_token\""
+   ],
+   "category": [
+    "Authentication"
+   ]
+  },
+  {
+   "id": "client-side-role",
+   "file": "web/app/login/page.tsx",
+   "contains": [
+    "user_metadata.role"
+   ],
+   "category": [
+    "Authentication",
+    "Access Control"
+   ]
+  },
+  {
+   "id": "xss-dangerously",
+   "file": "web/components/Comment.tsx",
+   "contains": [
+    "dangerouslySetInnerHTML"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "service-role-public-env",
+   "file": "web/lib/supabase.ts",
+   "contains": [
+    "NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY"
+   ],
+   "category": [
+    "Secrets"
+   ]
+  },
+  {
+   "id": "resend-key-hardcoded",
+   "file": "web/lib/email.ts",
+   "contains": [
+    "new Resend(\"re_"
+   ],
+   "category": [
+    "Secrets"
+   ]
+  },
+  {
+   "id": "cors-reflect-credentials",
+   "file": "api/server.js",
+   "contains": [
+    "cors({ origin: true, credentials: true })"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "express-path-traversal",
+   "file": "api/server.js",
+   "contains": [
+    "res.sendFile(path.join"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "express-cmd-injection",
+   "file": "api/server.js",
+   "contains": [
+    "exec(`convert"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "express-nosql-injection",
+   "file": "api/server.js",
+   "contains": [
+    "User.findOne({ email: req.body.email"
+   ],
+   "category": [
+    "NoSQL"
+   ]
+  },
+  {
+   "id": "jwt-hardcoded-secret",
+   "file": "api/server.js",
+   "contains": [
+    "jwt.sign({ id: user.id"
+   ],
+   "category": [
+    "Authentication"
+   ]
+  },
+  {
+   "id": "cookie-no-flags",
+   "file": "api/server.js",
+   "contains": [
+    "res.cookie(\"session\", token)"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "express-mass-assignment",
+   "file": "api/server.js",
+   "contains": [
+    "User.create(req.body)"
+   ],
+   "category": [
+    "Mass Assignment"
+   ]
+  },
+  {
+   "id": "express-reflected-xss",
+   "file": "api/server.js",
+   "contains": [
+    "res.send(\"<h1>Hello \" + name"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "stack-trace-leak",
+   "file": "api/server.js",
+   "contains": [
+    "stack: err.stack"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "py-sqli-concat",
+   "file": "py/main.py",
+   "contains": [
+    "query = \"SELECT * FROM items",
+    "cur.execute(query)"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "py-path-traversal",
+   "file": "py/main.py",
+   "contains": [
+    "FileResponse(full)",
+    "os.path.join(REPORT_DIR, name)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "py-ssti",
+   "file": "py/main.py",
+   "contains": [
+    "Template(template).render()"
+   ],
+   "category": [
+    "Template Injection"
+   ]
+  },
+  {
+   "id": "py-pickle",
+   "file": "py/main.py",
+   "contains": [
+    "pickle.loads(raw)"
+   ],
+   "category": [
+    "Deserialization"
+   ]
+  },
+  {
+   "id": "py-yaml-load",
+   "file": "py/main.py",
+   "contains": [
+    "yaml.load(text, Loader=yaml.Loader)"
+   ],
+   "category": [
+    "Deserialization"
+   ]
+  },
+  {
+   "id": "py-ssrf",
+   "file": "py/main.py",
+   "contains": [
+    "requests.get(target"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "py-insecure-random",
+   "file": "py/main.py",
+   "contains": [
+    "random.randint(100000"
+   ],
+   "category": [
+    "Cryptographic"
+   ]
+  },
+  {
+   "id": "py-md5-password",
+   "file": "py/main.py",
+   "contains": [
+    "hashlib.md5(pw"
+   ],
+   "category": [
+    "Cryptographic"
+   ]
+  },
+  {
+   "id": "py-cors-wildcard-credentials",
+   "file": "py/main.py",
+   "contains": [
+    "allow_origins=[\"*\"], allow_credentials=True"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "py-fastapi-debug",
+   "file": "py/main.py",
+   "contains": [
+    "FastAPI(debug=True)"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "tf-s3-public-acl",
+   "file": "infra/main.tf",
+   "contains": [
+    "acl    = \"public-read\""
+   ],
+   "category": [
+    "Infrastructure",
+    "Misconfiguration",
+    "Access Control"
+   ]
+  },
+  {
+   "id": "tf-sg-open-ssh",
+   "file": "infra/main.tf",
+   "contains": [
+    "cidr_blocks = [\"0.0.0.0/0\"]"
+   ],
+   "category": [
+    "Infrastructure",
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "tf-rds-public",
+   "file": "infra/main.tf",
+   "contains": [
+    "publicly_accessible = true"
+   ],
+   "category": [
+    "Infrastructure",
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "tf-rds-unencrypted",
+   "file": "infra/main.tf",
+   "contains": [
+    "storage_encrypted   = false"
+   ],
+   "category": [
+    "Infrastructure",
+    "Misconfiguration",
+    "Cryptographic"
+   ]
+  },
+  {
+   "id": "tf-hardcoded-password",
+   "file": "infra/main.tf",
+   "contains": [
+    "password            = \"Postgres123!\""
+   ],
+   "category": [
+    "Secrets"
+   ]
+  },
+  {
+   "id": "k8s-privileged",
+   "file": "k8s/deploy.yaml",
+   "contains": [
+    "privileged: true"
+   ],
+   "category": [
+    "Infrastructure",
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "k8s-run-as-root",
+   "file": "k8s/deploy.yaml",
+   "contains": [
+    "runAsUser: 0"
+   ],
+   "category": [
+    "Infrastructure",
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "k8s-host-network",
+   "file": "k8s/deploy.yaml",
+   "contains": [
+    "hostNetwork: true"
+   ],
+   "category": [
+    "Infrastructure",
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "k8s-priv-escalation",
+   "file": "k8s/deploy.yaml",
+   "contains": [
+    "allowPrivilegeEscalation: true"
+   ],
+   "category": [
+    "Infrastructure",
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "k8s-latest-tag",
+   "file": "k8s/deploy.yaml",
+   "contains": [
+    "image: acme/api:latest"
+   ],
+   "category": [
+    "Infrastructure",
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "supabase-policy-true",
+   "file": "supabase/migrations/001_init.sql",
+   "contains": [
+    "using (true)"
+   ],
+   "category": [
+    "Access Control"
+   ]
+  },
+  {
+   "id": "supabase-orders-no-rls",
+   "file": "supabase/migrations/001_init.sql",
+   "contains": [
+    "create table public.orders"
+   ],
+   "category": [
+    "Access Control",
+    "Infrastructure"
+   ]
+  },
+  {
+   "id": "env-db-url",
+   "file": ".env.production",
+   "contains": [
+    "DATABASE_URL=postgres://"
+   ],
+   "category": [
+    "Secrets"
+   ]
+  },
+  {
+   "id": "env-clerk-live-key",
+   "file": ".env.production",
+   "contains": [
+    "CLERK_SECRET_KEY=sk_live_"
+   ],
+   "category": [
+    "Secrets"
+   ]
+  },
+  {
+   "id": "env-sendgrid-key",
+   "file": ".env.production",
+   "contains": [
+    "SENDGRID_API_KEY=SG."
+   ],
+   "category": [
+    "Secrets"
+   ]
+  },
+  {
+   "id": "env-weak-nextauth-secret",
+   "file": ".env.production",
+   "contains": [
+    "NEXTAUTH_SECRET=changeme"
+   ],
+   "category": [
+    "Secrets",
+    "Authentication"
+   ]
+  },
+  {
+   "id": "dep-next-cve",
+   "file": "web/package.json",
+   "contains": [
+    "\"next\""
+   ],
+   "category": [
+    "Dependencies"
+   ]
+  },
+  {
+   "id": "dep-axios-cve",
+   "file": "web/package.json",
+   "contains": [
+    "\"axios\""
+   ],
+   "category": [
+    "Dependencies"
+   ]
+  },
+  {
+   "id": "dep-jsonwebtoken-cve",
+   "file": "web/package.json",
+   "contains": [
+    "\"jsonwebtoken\""
+   ],
+   "category": [
+    "Dependencies"
+   ]
+  },
+  {
+   "id": "dep-marked-cve",
+   "file": "web/package.json",
+   "contains": [
+    "\"marked\""
+   ],
+   "category": [
+    "Dependencies"
+   ],
+   "needs": "osv"
+  },
+  {
+   "id": "dep-pyyaml-cve",
+   "file": "py/requirements.txt",
+   "contains": [
+    "pyyaml==5.3"
+   ],
+   "category": [
+    "Dependencies"
+   ]
+  },
+  {
+   "id": "dep-jinja2-cve",
+   "file": "py/requirements.txt",
+   "contains": [
+    "jinja2==3.1.2"
+   ],
+   "category": [
+    "Dependencies"
+   ]
+  },
+  {
+   "id": "dep-requests-cve",
+   "file": "py/requirements.txt",
+   "contains": [
+    "requests==2.28.0"
+   ],
+   "category": [
+    "Dependencies"
+   ]
+  },
+  {
+   "id": "dep-pyjwt-cve",
+   "file": "py/requirements.txt",
+   "contains": [
+    "pyjwt==2.3.0"
+   ],
+   "category": [
+    "Dependencies"
+   ],
+   "needs": "osv"
+  },
+  {
+   "id": "dep-fastapi-cve",
+   "file": "py/requirements.txt",
+   "contains": [
+    "fastapi==0.95.0"
+   ],
+   "category": [
+    "Dependencies"
+   ],
+   "needs": "osv"
+  }
+ ],
+ "safe": {
+  "files": [
+   "web/lib/safe.ts"
+  ],
+  "lines": [
+   {
+    "file": "web/app/api/users/[id]/route.ts",
+    "contains": "DELETE FROM users WHERE id = $1",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "web/app/api/webhook/route.ts",
+    "contains": "UPDATE orders SET paid",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "web/lib/supabase.ts",
+    "contains": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+    "not_category": "Secrets"
+   },
+   {
+    "file": "web/app/api/chat/route.ts",
+    "contains": "process.env.OPENAI_API_KEY",
+    "not_category": "Secrets"
+   }
+  ]
+ }
+}

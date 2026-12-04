@@ -1,10 +1,32 @@
 # SlopToSecure
 
-**Turn AI-generated code into secure code.** Upload a ZIP or connect a GitHub repo:
-25 attack modules (250+ signatures) scan the code, every vulnerability is explained,
-rule-based auto-fixes are applied, and each fix is **verified by a full re-scan** of the
-patched project. A live terminal streams every test as it runs. An Attack Library teaches
-79 attacks with vulnerable vs. secure code.
+**Turn AI-generated code into secure code.** Upload a ZIP, connect a GitHub repo or scan a
+live site you own:
+
+- **25 attack modules, 300+ signatures** across 15+ languages and infra formats
+- **Data-flow (taint) tracing**: user input followed through variables into 37 sink types
+  (SQL, shell, eval, file paths, fetch/SSRF, redirects, HTML, templates, ORM writes, LLM prompts)
+- **Missing-auth detection**: Next.js Server Actions / API routes, edge & Firebase functions, unsigned webhooks
+- **Live CVE lookups** for npm, PyPI, Composer, Go and Cargo via [OSV.dev](https://osv.dev)
+  (only package names + versions are sent; falls back to a built-in list offline; `OSV=off` disables)
+- **Live website scan** (ownership verified by meta tag / `.well-known` file): exposed .env/.git,
+  secrets in JS bundles, readable Supabase tables & Firebase data, CORS, cookies, headers, source maps
+- **Verified auto-fix**: fixes are applied, then the patched project is fully re-scanned
+- A live terminal streams every test; an Attack Library teaches 79 attacks.
+
+### Benchmarks
+
+`samples/benchmark-ai-app` (56 planted bugs) and `samples/holdout-ai-app` (28 planted bugs, different
+stacks) are AI-style apps with an `EXPECTED.json` answer key and safe code that must not be flagged.
+`cd backend && cargo test --release benchmark -- --nocapture` prints the detection rate.
+
+| | Benchmark | Holdout (first run, before any tuning) | Holdout (now) |
+|---|---|---|---|
+| Line-pattern engine only (v0.2) | 27/56 (48%) | – | – |
+| + data-flow, new rules, OSV (v0.3) | 56/56 (100%), 59/59 with OSV, 0 false alarms | 23/28 (82%), 1 false alarm | 28/28, 0 false alarms |
+
+These are our own test apps: they show the engine works on realistic AI-written code, not that it
+finds every bug in yours.
 
 **Coverage:** OWASP Top 10 · CWE Top 25 · OWASP API Top 10 · OWASP LLM Top 10 · SWC (Solidity) · OWASP MASVS (mobile)
 **Languages:** JS/TS, Python, PHP, Java/Kotlin, Go, Ruby, C#, C/C++, Rust, Swift, Dart/Flutter, Solidity,

@@ -6,6 +6,9 @@ use serde::Serialize;
 use std::path::Path;
 use std::sync::LazyLock;
 
+#[path = "rules_ext.rs"]
+mod ext;
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
@@ -125,6 +128,7 @@ impl Lang {
             | "erb" | "cshtml" | "liquid" => Lang::Template,
             "sql" => Lang::Sql,
             "txt" if name.starts_with("requirements") => Lang::Config,
+            "mod" if name == "go.mod" => Lang::Config,
             "json" | "yml" | "yaml" | "toml" | "ini" | "env" | "xml" | "properties" | "conf" | "cfg" | "plist" | "gradle" | "tf" => {
                 Lang::Config
             }
@@ -224,6 +228,24 @@ pub const ALL_CATEGORIES: &[Category] = &[
 ];
 
 impl Category {
+    /// Short label used in data-flow finding titles.
+    pub fn short(&self) -> &'static str {
+        match self {
+            Category::SqlInjection => "SQL injection",
+            Category::NoSqlInjection => "NoSQL injection",
+            Category::Xss => "XSS",
+            Category::CommandInjection => "Command injection",
+            Category::CodeInjection => "Code injection",
+            Category::TemplateInjection => "Template injection",
+            Category::PathTraversal => "Path traversal",
+            Category::Ssrf => "SSRF",
+            Category::OpenRedirect => "Open redirect",
+            Category::OtherInjection => "Injection",
+            Category::MassAssignment => "Mass assignment",
+            _ => self.name(),
+        }
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             Category::Secrets => "Secrets & Credential Leaks",
@@ -399,7 +421,7 @@ const JS_PY: &[Lang] = &[Js, Py];
 pub static RULES: LazyLock<Vec<Rule>> = LazyLock::new(build_rules);
 
 fn build_rules() -> Vec<Rule> {
-    vec![
+    let mut v = vec![
         // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Secrets Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
         rule("secret-aws-access-key", Secrets, Critical, "CWE-798", ANY, "AWS access key committed to source", r"\b(?P<v>AKIA[0-9A-Z]{16})\b")
             .secret(Some("AWS_ACCESS_KEY_ID"))
@@ -479,7 +501,7 @@ fn build_rules() -> Vec<Rule> {
                "Remove the public prefix and only use the value in server code (API routes, server actions, edge functions).",
                "// server-only: app/api/chat/route.ts\nconst key = process.env.OPENAI_API_KEY;"),
         rule("secret-generic", Secrets, High, "CWE-798", ANY, "Hardcoded password / API key", r#"(?i)\b(?P<k>[a-z0-9_]*(password|passwd|pwd|secret|api_?key|apikey|access_?token|auth_?token|client_?secret|private_?key)[a-z0-9_]*)["']?\s*[:=]\s*["'](?P<v>[^"'\s]{8,})["']"#)
-            .ex(r"(?i)process\.env|os\.environ|getenv|ENV\[|example|placeholder|your[_-]|changeme|xxxx|\*\*\*|<[a-z_]+>|\$\{|\{\{|dummy|sample|fake|redacted|test|lorem|i18n|label|message|translate")
+            .ex(r"(?i)process\.env|os\.environ|getenv|ENV\[|example|placeholder|your[_-]|changeme|xxxx|\*\*\*|<[a-z_]+>|\$\{|\{\{|dummy|sample|fake|redacted|test|lorem|i18n|label|message|translate|autoComplete|autocomplete|new-password|current-password|one-time-code")
             .secret(None)
             .d("A credential is hardcoded as a string literal. Source code gets shared, cloned, logged and bundled; secrets inside it leak.",
                "Move the value to an environment variable / secret manager and rotate it.",
@@ -742,11 +764,9 @@ fn build_rules() -> Vec<Rule> {
 
         // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Access Control Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
         rule("ac-firebase-open-rules", AccessControl, Critical, "CWE-284", FB_RULES, "Firebase rules allow public read/write", r"allow\s+(read|write|read\s*,\s*write|write\s*,\s*read)\s*:\s*if\s+true")
-            .auto(r"if\s+true", "if request.auth != null")
-            .d("Anyone on the internet can read or wipe your Firestore/Storage data.", "Require authentication and ownership checks.", "allow read, write: if request.auth != null && request.auth.uid == userId;"),
+            .d("Anyone on the internet can read or wipe your Firestore/Storage data.", "Require authentication AND ownership checks. Note: `request.auth != null` alone still lets every user read everyone's data, so this is not auto-fixed.", "allow read, write: if request.auth != null && request.auth.uid == userId;"),
         rule("ac-firebase-rtdb-open", AccessControl, Critical, "CWE-284", CFG, "Realtime Database rules are public", r#""\.(read|write)"\s*:\s*(true|"true")"#)
-            .auto(r#"("\.(read|write)"\s*:\s*)(true|"true")"#, r#"${1}"auth != null""#)
-            .d("Public RTDB rules expose the whole database.", "Require auth.", r#"".read": "auth != null""#),
+            .d("Public RTDB rules expose the whole database.", "Require auth and restrict each user to their own data (rules depend on your data layout, so this is not auto-fixed).", r#""users": { "$uid": { ".read": "$uid === auth.uid", ".write": "$uid === auth.uid" } }"#),
         rule("ac-supabase-rls-disabled", AccessControl, High, "CWE-284", SQLF, "Row Level Security disabled", r"(?i)disable\s+row\s+level\s+security")
             .auto(r"(?i)disable(\s+row\s+level\s+security)", "enable${1}")
             .d("Without RLS, the public anon key can read/modify every row in the table.", "Enable RLS and add per-user policies.", "alter table profiles enable row level security;"),
@@ -1030,5 +1050,7 @@ fn build_rules() -> Vec<Rule> {
             .d("Before 0.8, arithmetic silently overflows (integer overflow exploits).", "Upgrade to ^0.8.x or use SafeMath.", "pragma solidity ^0.8.24;"),
         rule("sol-unchecked-call", SmartContract, Medium, "SWC-104", &[Solidity], "Unchecked low-level call return value", r"^\s*[\w.\[\]]+\.(call|send)\s*[({]")
             .d("Ignoring the return value of call/send hides failed transfers.", "Check the returned bool or use Address.sendValue.", "(bool ok, ) = to.call{value: amt}(\"\"); require(ok);"),
-    ]
+    ];
+    v.extend(ext::rules());
+    v
 }

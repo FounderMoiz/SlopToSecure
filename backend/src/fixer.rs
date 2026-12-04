@@ -92,7 +92,7 @@ fn rebase(f: &Finding, current: &str) -> Option<String> {
     }
 }
 
-pub fn build_fixed_zip(project: &Path, findings: &[Finding], only: Option<&HashSet<String>>) -> Result<FixResult, String> {
+pub fn build_fixed_zip(project: &Path, findings: &[Finding], only: Option<&HashSet<String>>, online: bool) -> Result<FixResult, String> {
     // file -> line -> findings with a fix on that line
     let mut plan: HashMap<&str, HashMap<usize, Vec<&Finding>>> = HashMap::new();
     for f in findings {
@@ -151,7 +151,7 @@ pub fn build_fixed_zip(project: &Path, findings: &[Finding], only: Option<&HashS
         }
     }
     let frameworks = scanner::detect_frameworks(&files);
-    let after = scanner::analyze(&files, &frameworks, &|_, _| {}, false).findings;
+    let after = scanner::analyze_with(&files, &frameworks, &|_, _| {}, false, online).findings;
     let after_keys: HashSet<Key> = after.iter().map(key).collect();
     let before_keys: HashSet<Key> = findings.iter().map(key).collect();
     let mut verified: HashSet<&str> = HashSet::new();
@@ -267,7 +267,7 @@ mod tests {
         let findings = scanner::analyze(&files, &fw, &|_, _| {}, false).findings;
         let fixable = findings.iter().filter(|f| f.auto_fixable).count();
         assert!(fixable >= 20, "expected the demo to have many fixable issues, got {fixable}");
-        let r = build_fixed_zip(&sample(), &findings, None).expect("fix");
+        let r = build_fixed_zip(&sample(), &findings, None, false).expect("fix");
         assert_eq!(r.skipped, 0, "no fix should be skipped");
         assert_eq!(r.applied, fixable, "every fixable finding should be applied");
         assert_eq!(r.verification.verified, r.applied, "every applied fix must be verified by the re-scan");

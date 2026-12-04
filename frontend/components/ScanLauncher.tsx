@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ApiError, scanGithub, uploadZip } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import LiveSitePanel from "./LiveSitePanel";
 
 export default function ScanLauncher({ onStarted }: { onStarted?: () => void }) {
   const router = useRouter();
   const { me } = useAuth();
   const canPrivate = !!me?.plan.private_repos;
   const [token, setToken] = useState("");
-  const [tab, setTab] = useState<"zip" | "github">("zip");
+  const [tab, setTab] = useState<"zip" | "github" | "live">("zip");
   const [file, setFile] = useState<File | null>(null);
   const [url, setUrl] = useState("");
   const [drag, setDrag] = useState(false);
@@ -47,7 +48,7 @@ export default function ScanLauncher({ onStarted }: { onStarted?: () => void }) 
   return (
     <div className="panel p-5 shadow-2xl shadow-black/40">
       <div className="mb-4 flex rounded-xl border border-white/5 bg-white/[0.03] p-1 text-sm">
-        {(["zip", "github"] as const).map((t) => (
+        {(["zip", "github", "live"] as const).map((t) => (
           <button
             key={t}
             onClick={() => {
@@ -56,12 +57,18 @@ export default function ScanLauncher({ onStarted }: { onStarted?: () => void }) 
             }}
             className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 font-medium transition ${tab === t ? "bg-white/10 text-white" : "text-slate-400 hover:text-slate-200"}`}
           >
-            {t === "zip" ? "Upload ZIP" : "GitHub repo"}
+            {t === "zip" ? "Upload ZIP" : t === "github" ? "GitHub repo" : (
+              <>
+                Live URL <span className="rounded bg-emerald-400/15 px-1.5 text-[10px] font-bold uppercase text-emerald-300">new</span>
+              </>
+            )}
           </button>
         ))}
       </div>
 
-      {tab === "zip" ? (
+      {tab === "live" ? (
+        <LiveSitePanel onStarted={onStarted} />
+      ) : tab === "zip" ? (
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -128,7 +135,7 @@ export default function ScanLauncher({ onStarted }: { onStarted?: () => void }) 
         </div>
       )}
 
-      {error && (
+      {tab !== "live" && error && (
         <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
           {error.msg}{" "}
           {error.upgrade && (
@@ -139,13 +146,11 @@ export default function ScanLauncher({ onStarted }: { onStarted?: () => void }) 
         </div>
       )}
 
-      <button
-        disabled={!canStart}
-        onClick={start}
-        className="btn btn-primary mt-4 w-full !py-3"
-      >
-        {busy ? "Starting scan…" : "Run security scan →"}
-      </button>
+      {tab !== "live" && (
+        <button disabled={!canStart} onClick={start} className="btn btn-primary mt-4 w-full !py-3">
+          {busy ? "Starting scan…" : "Run security scan →"}
+        </button>
+      )}
     </div>
   );
 }

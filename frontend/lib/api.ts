@@ -239,3 +239,23 @@ export const SEV_STYLE: Record<Severity, { badge: string; text: string; dot: str
   low: { badge: "bg-sky-500/15 text-sky-300 ring-sky-500/40", text: "text-sky-400", dot: "bg-sky-400" },
   info: { badge: "bg-slate-500/15 text-slate-300 ring-slate-500/40", text: "text-slate-400", dot: "bg-slate-400" },
 };
+
+// ── Live URL scans (ownership-verified sites) ──
+export interface Site {
+  id: number;
+  origin: string;
+  token: string;
+  verified: boolean;
+}
+export interface SitesResponse {
+  sites: Site[];
+  verify_file: string;
+  verify_meta: string;
+}
+export const sitesApi = {
+  list: async (): Promise<SitesResponse> => asJson(await fetch("/api/sites", { cache: "no-store" })),
+  add: async (url: string): Promise<{ site: Site }> => asJson(await jsonPost("/api/sites", { url })),
+  verify: async (id: number): Promise<{ verified: boolean }> => asJson(await fetch(`/api/sites/${id}/verify`, { method: "POST" })),
+  remove: async (id: number) => asJson(await fetch(`/api/sites/${id}`, { method: "DELETE" })),
+  scan: async (siteId: number): Promise<{ id: string }> => asJson(await jsonPost("/api/scans/url", { site_id: siteId })),
+};

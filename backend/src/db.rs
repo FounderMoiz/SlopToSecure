@@ -21,6 +21,14 @@ pub struct User {
     pub created_at: String,
 }
 
+#[derive(Serialize, Clone)]
+pub struct Site {
+    pub id: i64,
+    pub origin: String,
+    pub token: String,
+    pub verified: bool,
+}
+
 #[derive(Serialize)]
 pub struct ScanRow {
     pub id: String,
@@ -98,6 +106,15 @@ impl Db {
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 plan TEXT NOT NULL,
                 created_at TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS sites (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                origin TEXT NOT NULL,
+                token TEXT NOT NULL,
+                verified_at TEXT,
+                created_at TEXT NOT NULL,
+                UNIQUE(user_id, origin)
              );
              UPDATE scans SET status='failed' WHERE status IN ('queued','running');",
         )?;
@@ -236,6 +253,28 @@ impl Db {
     /// Soft delete: results are wiped but the row stays so it still counts toward the usage quota.
     pub fn delete_scan(&self, id: &str) {
         let _ = self.c().execute("UPDATE scans SET deleted=1, view_json=NULL, logs_json=NULL, report_html=NULL WHERE id=?1", [id]);
+    }
+
+    // ── live-scan sites ──
+    pub fn add_site(&self, user_id: i64, origin: &str, token: &str) -> Option<Site> {
+        let _ = self.c().execute(
+            "INSERT OR IGNORE INTO sites (user_id, origin, token, created_at) VALUES (?1,?2,?3,?4)",
+            params![user_id, origin, token, chrono::Utc::now().to_rfc3339()],
+        );
+        self.sites(user_id).into_iter().find(|s| s.origin == origin)
+    }
+    pub fn sites(&self, user_id: i64) -> Vec<Site> {
+        let c = self.c();
+        let Ok(mut st) = c.prepare("SELECT id, origin, token, verified_at FROM sites WHERE user_id=?1 ORDER BY id DESC") else { return vec![] };
+        st.query_map([user_id], |r| Ok(Site { id: r.get(0)?, origin: r.get(1)?, token: r.get(2)?, verified: r.get::<_, Option<String>>(3)?.is_some() }))
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default()
+    }
+    pub fn site_verified(&self, id: i64) {
+        let _ = self.c().execute("UPDATE sites SET verified_at=?1 WHERE id=?2", params![chrono::Utc::now().to_rfc3339(), id]);
+    }
+    pub fn delete_site(&self, user_id: i64, id: i64) {
+        let _ = self.c().execute("DELETE FROM sites WHERE id=?1 AND user_id=?2", params![id, user_id]);
     }
 
     pub fn request_upgrade(&self, user_id: i64, plan: &str, billing: &str) {
