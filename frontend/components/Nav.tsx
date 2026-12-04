@@ -6,18 +6,12 @@ import { useState } from "react";
 import Logo from "./Logo";
 import { useAuth } from "@/lib/auth";
 
-const PLAN_BADGE: Record<string, string> = {
-  free: "bg-white/10 text-slate-300",
-  pro: "bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-400/30",
-  team: "bg-cyan-400/15 text-cyan-300 ring-1 ring-cyan-400/30",
-};
-
 export default function Nav() {
   const { me, loading, logout } = useAuth();
   const path = usePathname();
   const [menu, setMenu] = useState(false);
   const [mobile, setMobile] = useState(false);
-  const links: [string, string][] = [...(me ? ([["/dashboard", "Dashboard"]] as [string, string][]) : []), ["/attacks", "Attack Library"], ["/pricing", "Pricing"]];
+  const links: [string, string][] = [...(me ? ([["/dashboard", "Dashboard"]] as [string, string][]) : []), ["/attacks", "Attack Library"]];
 
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#07090e]/75 backdrop-blur-xl">
@@ -27,6 +21,9 @@ export default function Nav() {
             <Logo />
           </Link>
           <nav className="hidden items-center gap-1 text-sm md:flex">
+            <a href="https://github.com/FounderMoiz/SlopToSecure" target="_blank" rel="noreferrer" className="order-last rounded-lg px-3 py-1.5 text-slate-400 transition hover:text-white">
+              GitHub ↗
+            </a>
             {links.map(([href, label]) => (
               <Link
                 key={href}
@@ -54,14 +51,13 @@ export default function Nav() {
                   </span>
                 )}
                 <span className="hidden max-w-[140px] truncate text-slate-200 sm:inline">{me.user.name}</span>
-                <span className={`rounded-md px-1.5 py-px text-[10px] font-bold uppercase ${PLAN_BADGE[me.plan.id]}`}>{me.plan.name}</span>
               </button>
               {menu && (
                 <div onMouseLeave={() => setMenu(false)} className="panel absolute right-0 mt-2 w-64 overflow-hidden shadow-2xl shadow-black/60">
                   <div className="border-b border-white/5 px-4 py-3">
                     <div className="truncate text-slate-200">{me.user.email}</div>
                     <div className="mt-2 flex justify-between text-xs text-slate-500">
-                      <span>Scans this {me.billing}</span>
+                      <span>Scans today</span>
                       <span className="font-mono text-slate-300">
                         {me.scans_used}/{me.scan_limit}
                       </span>
@@ -73,9 +69,9 @@ export default function Nav() {
                   <Link href="/dashboard" className="block px-4 py-2.5 text-slate-300 hover:bg-white/5" onClick={() => setMenu(false)}>
                     Dashboard
                   </Link>
-                  <Link href="/pricing" className="block px-4 py-2.5 text-slate-300 hover:bg-white/5" onClick={() => setMenu(false)}>
-                    {me.plan.id === "free" ? "Upgrade plan" : "Plans & billing"}
-                  </Link>
+                  <a href="https://github.com/FounderMoiz/SlopToSecure" target="_blank" rel="noreferrer" className="block px-4 py-2.5 text-slate-300 hover:bg-white/5">
+                    Source code on GitHub ↗
+                  </a>
                   <button onClick={logout} className="block w-full border-t border-white/5 px-4 py-2.5 text-left text-rose-300 hover:bg-white/5">
                     Log out
                   </button>

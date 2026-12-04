@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+﻿#!/usr/bin/env bash
 # One-command install on a fresh Ubuntu 22.04/24.04 VPS (DigitalOcean, Hetzner, etc.)
 #   curl -fsSL https://raw.githubusercontent.com/FounderMoiz/SlopToSecure/main/deploy/install.sh -o install.sh
 #   sudo bash install.sh
@@ -21,7 +21,7 @@ cd "$DIR/deploy"
 
 if [ ! -f .env ]; then
   read -rp "Domain (e.g. slopsecure.com): " DOMAIN
-  read -rp "Admin email (gets Team plan): " ADMIN
+  read -rp "Admin email: " ADMIN
   read -rp "GitHub OAuth Client ID (enter to skip): " GHID
   GHSECRET=""
   if [ -n "$GHID" ]; then read -rsp "GitHub OAuth Client Secret: " GHSECRET; echo; fi

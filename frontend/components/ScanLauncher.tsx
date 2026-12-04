@@ -127,9 +127,7 @@ export default function ScanLauncher({ onStarted }: { onStarted?: () => void }) 
           ) : (
             <p className="mt-3 text-xs text-slate-500">
               Public repositories. We make a shallow clone of the default branch.{" "}
-              <Link href="/pricing" className="text-cyan-300 hover:underline">
-                🔒 Private repos on Team
-              </Link>
+              <span className="text-slate-600">Private repos: add a read-only token.</span>
             </p>
           )}
         </div>
@@ -138,11 +136,7 @@ export default function ScanLauncher({ onStarted }: { onStarted?: () => void }) 
       {tab !== "live" && error && (
         <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
           {error.msg}{" "}
-          {error.upgrade && (
-            <Link href="/pricing" className="font-semibold underline">
-              See plans
-            </Link>
-          )}
+
         </div>
       )}
 

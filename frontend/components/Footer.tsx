@@ -15,7 +15,7 @@ export default function Footer() {
           <div className="mb-3 font-medium text-slate-300">Product</div>
           <div className="space-y-2 text-slate-500">
             <Link href="/signup" className="block hover:text-slate-300">Start scanning</Link>
-            <Link href="/pricing" className="block hover:text-slate-300">Pricing</Link>
+            <a href="https://github.com/FounderMoiz/SlopToSecure" className="block hover:text-slate-300">Self-host it</a>
             <Link href="/attacks" className="block hover:text-slate-300">Attack Library</Link>
           </div>
         </div>

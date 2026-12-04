@@ -36,22 +36,13 @@ admin logins, a Supabase service_role key and a MongoDB Atlas password in code, 
 with no auth, and RLS policies that let anyone update or delete rows. 25 repos and one 40-finding
 sample are small, so treat these numbers as early evidence.
 
-## Plans
+## Free and open source
 
-| | Free | Pro | Team |
-|---|---|---|---|
-| Price | $0 | $6/week or $19/month | $18/week or $59/month |
-| Scans | 5 / month | 40 / week or 150 / month | 150 / week or 600 / month |
-| All 25 modules, explanations, HTML report, Attack Library | ✓ | ✓ | ✓ |
-| Auto-fix (fixed code, one-click fixed ZIP) | – | ✓ | ✓ |
-| **Verified Auto-Fix**: full re-scan proves each fix | – | ★ | ✓ |
-| JSON export, 1-year history | – | ✓ | ✓ |
-| **Private GitHub repos** (read-only token, never stored) | – | – | ★ |
-| **Regression Radar**: compare with the previous scan | – | – | ★ |
-
-Limits are enforced server-side (`backend/src/auth.rs`). Free accounts never receive fixed code
-from the API. Deleting a scan does not refund quota. Payments are not connected yet: upgrade
-buttons add the user to an early-access list (`upgrade_requests` table).
+Every feature is free for everyone: verified auto-fix, live website scans, private repos, scan
+comparison and JSON export. There are no paid plans. The hosted instance only has a daily scan
+quota per account (`SCANS_PER_DAY`, default 30) so it stays usable for everyone; self-hosted
+instances can raise it. Free accounts never lose access to fixes, and deleting a scan does not
+refund quota.
 
 ## Deploy to your own server (VPS + domain)
 
@@ -131,7 +122,7 @@ Rules live in `backend/src/rules.rs`; dependency advisories in `backend/src/deps
 All scan endpoints require login and only return your own scans.
 
 Backend env vars: `BIND_ADDR` (127.0.0.1:8080), `DATA_DIR` (data), `PUBLIC_URL`,
-`ADMIN_EMAILS`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TRUST_PROXY`.
+`SCANS_PER_DAY`, `ADMIN_EMAILS`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TRUST_PROXY`.
 Frontend: `BACKEND_URL` (dev proxy target, default http://127.0.0.1:8080).
 
 ## Platform safety

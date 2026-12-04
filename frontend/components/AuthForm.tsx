@@ -54,7 +54,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <div className="panel relative w-full max-w-md p-8 shadow-2xl shadow-black/50">
         <h1 className="text-2xl font-bold text-white">{mode === "login" ? "Welcome back" : "Create your account"}</h1>
         <p className="mt-1 text-sm text-slate-400">
-          {mode === "login" ? "Log in to scan and view your reports." : "5 free scans every month. No credit card."}
+          {mode === "login" ? "Log in to scan and view your reports." : "Free and open source. No credit card, ever."}
         </p>
 
         {(google || github) && (

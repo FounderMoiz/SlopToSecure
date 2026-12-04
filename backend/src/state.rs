@@ -141,7 +141,10 @@ pub struct Config {
     pub public_url: String,
     pub cookie_secure: bool,
     pub trust_proxy: bool,
+    #[allow(dead_code)]
     pub admin_emails: Vec<String>,
+    /// Daily scan quota per account (SCANS_PER_DAY).
+    pub scans_per_day: i64,
     pub github: Option<OauthApp>,
     pub google: Option<OauthApp>,
 }

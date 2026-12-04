@@ -80,7 +80,7 @@ async function asJson<T>(res: Response): Promise<T> {
 
 // ── Accounts ──
 export interface Plan {
-  id: "free" | "pro" | "team";
+  id: "free";
   name: string;
   price_month: number;
   price_week: number;
@@ -93,21 +93,18 @@ export interface Plan {
   scan_compare: boolean;
   history_days: number;
 }
-export type Billing = "week" | "month";
 export interface User {
   id: number;
   email: string;
   name: string;
   avatar_url: string | null;
   plan: string;
-  billing: Billing;
   github_linked: boolean;
   created_at: string;
 }
 export interface Me {
   user: User;
   plan: Plan;
-  billing: Billing;
   scans_used: number;
   scan_limit: number;
 }
@@ -126,7 +123,6 @@ export const authApi = {
   logout: async () => {
     await fetch("/api/auth/logout", { method: "POST" });
   },
-  upgrade: async (plan: string, billing: Billing): Promise<{ message: string }> => asJson(await jsonPost("/api/billing/upgrade", { plan, billing })),
 };
 
 export interface ScanRow {

@@ -40,11 +40,7 @@ export default function Dashboard() {
           <h1 className="text-2xl font-bold text-white">Hi {me.user.name.split(" ")[0]} 👋</h1>
           <p className="text-slate-400">Scan a project, then fix what we find.</p>
         </div>
-        {me.plan.id === "free" && (
-          <Link href="/pricing" className="btn btn-primary">
-            Unlock verified auto-fix →
-          </Link>
-        )}
+        <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">Free &amp; open source</span>
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
@@ -52,8 +48,7 @@ export default function Dashboard() {
         <div className="grid gap-4">
           <div className="card p-5">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-400">Scans this {me.billing}</span>
-              <span className="rounded bg-white/10 px-2 py-0.5 text-xs font-bold uppercase text-emerald-300">{me.plan.name} plan</span>
+              <span className="text-slate-400">Scans today</span>
             </div>
             <div className="mt-2 text-3xl font-bold text-white">
               {used}

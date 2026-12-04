@@ -168,13 +168,7 @@ export default function ScanPage() {
                   scan.counts.auto_fixable > 0 && <button onClick={() => act("fix")} disabled={!!busy || selected.size === 0} className="btn btn-primary !py-2 text-sm">
                     {busy === "fix" ? "Fixing & re-scanning…" : `Apply ${selected.size} fix${selected.size === 1 ? "" : "es"} & verify`}
                   </button>
-                ) : (
-                  scan.counts.auto_fixable > 0 && (
-                    <Link href="/pricing" title="Verified auto-fix is a Pro feature" className="btn btn-ghost !py-2 text-sm">
-                      🔒 Auto-fix {scan.counts.auto_fixable} bugs
-                    </Link>
-                  )
-                )}
+                ) : null}
                 <button
                   onClick={() => act("html")}
                   disabled={!!busy}
@@ -185,7 +179,6 @@ export default function ScanPage() {
                 <button
                   onClick={() => act("json")}
                   disabled={!!busy || !canJson}
-                  title={canJson ? "" : "JSON export is a Pro feature"}
                   className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-40"
                 >
                   JSON
@@ -252,17 +245,7 @@ export default function ScanPage() {
               </div>
             </div>
           )}
-          {done && !canFix && scan.counts.auto_fixable > 0 && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-400/25 bg-gradient-to-r from-emerald-400/[0.08] to-cyan-400/[0.04] p-5">
-              <div>
-                <div className="font-semibold text-white">{scan.counts.auto_fixable} of these bugs can be fixed automatically</div>
-                <div className="mt-0.5 text-sm text-slate-400">Pro applies them in one click, then re-attacks your code to prove every fix worked. From $6/week.</div>
-              </div>
-              <Link href="/pricing" className="btn btn-primary">
-                Unlock Verified Auto-Fix
-              </Link>
-            </div>
-          )}
+
 
           {/* Running / failed state */}
           {!done && !failed && (

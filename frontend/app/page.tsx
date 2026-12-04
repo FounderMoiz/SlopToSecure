@@ -1,17 +1,16 @@
-﻿import Link from "next/link";
-import PricingTable from "@/components/PricingTable";
+import Link from "next/link";
 import { ATTACKS, GROUPS } from "@/lib/attacks";
 
 const DEMO = [
   ["attack", "[01/25] Secrets & Credential Leaks"],
-  ["vuln", "  âœ— CRITICAL  OpenAI key in client bundle  src/lib/ai.ts:4"],
+  ["vuln", "  ✗ CRITICAL  OpenAI key in client bundle  src/lib/ai.ts:4"],
   ["attack", "[02/25] AI / LLM Security"],
-  ["vuln", "  âœ— HIGH      LLM output rendered as HTML  app/chat.tsx:31"],
+  ["vuln", "  ✗ HIGH      LLM output rendered as HTML  app/chat.tsx:31"],
   ["attack", "[03/25] SQL Injection"],
-  ["ok", "  âœ“ passed"],
+  ["ok", "  ✓ passed"],
   ["attack", "[15/25] Broken Access Control"],
-  ["vuln", "  âœ— HIGH      Supabase tables without RLS"],
-  ["ok", "Auto-fix: 14 applied Â· re-scan: 14 verified, 0 new"],
+  ["vuln", "  ✗ HIGH      Supabase tables without RLS"],
+  ["ok", "Auto-fix: 14 applied · re-scan: 14 verified, 0 new"],
 ] as const;
 const COLORS = { attack: "text-cyan-300", vuln: "text-rose-400", ok: "text-emerald-400" };
 
@@ -21,7 +20,7 @@ const PAINS = [
   {
     title: "Leaked AI & payment keys",
     body: "OpenAI, Stripe and Supabase service keys shipped to the browser get scraped and abused within minutes.",
-    code: 'const openai = new OpenAI({ apiKey: "sk-proj-9fâ€¦" })',
+    code: 'const openai = new OpenAI({ apiKey: "sk-proj-9f…" })',
   },
   {
     title: "Wide-open databases",
@@ -39,7 +38,7 @@ const FEATURES = [
   { t: "Data-flow tracing", d: "We follow user input from the request, form or URL through your variables into SQL, shell, file, fetch, redirect, HTML and LLM prompts, the multi-line bugs pattern scanners miss.", big: true },
   { t: "Live CVE database", d: "Every npm, PyPI, Composer, Go and Cargo package is checked against OSV.dev, the same data behind GitHub's alerts." },
   { t: "Live website attack", d: "Point us at your deployed app: exposed .env/.git, keys in your JS bundle, open Supabase and Firebase data." },
-  { t: "Verified fixes", d: "Every fix is re-attacked with all 25 modules before you download it, with a before â†’ after score.", big: true },
+  { t: "Verified fixes", d: "Every fix is re-attacked with all 25 modules before you download it, with a before → after score.", big: true },
   { t: "Missing-auth detection", d: "Next.js Server Actions, API routes, edge functions and webhooks that anyone can call." },
   { t: "Explained like a senior engineer", d: "The vulnerable line, why it's dangerous, and a secure example." },
   { t: "Infra & cloud config", d: "Terraform, Kubernetes, Docker, GitHub Actions, Firebase and Supabase rules." },
@@ -59,11 +58,11 @@ const FAQ = [
   ],
   [
     "How accurate is it?",
-    "We test the engine against public benchmark apps written the way AI tools write code (they're in our GitHub repo with the full list of planted bugs). The current engine finds all 84 planted bugs across both apps with zero false alarms. Benchmarks we wrote can't prove it finds everything in your app, so treat it as a strong first line of defense, not a guarantee.",
+    "We test the engine against public benchmark apps written the way AI tools write code (they're in our GitHub repo with the full list of planted bugs). On apps we hadn't tuned for, the first run found 64-82% of planted bugs; on 25 real public apps about 1 in 10 high-severity findings was a false alarm. We publish these numbers because no scanner finds everything: treat it as a strong first line of defense, not a guarantee.",
   ],
   ["Which languages are supported?", "JavaScript/TypeScript, Python, PHP, Java/Kotlin, Go, Ruby, C#, C/C++, Rust, Swift, Dart/Flutter, Solidity, plus SQL, Docker, Kubernetes, GitHub Actions, Firebase rules and env/config files."],
-  ["What's the difference between Free and Pro?", "Free finds and explains every issue; you fix them by hand. Pro applies the fixes for you in one click and proves each one with a re-scan. Team adds private repositories and scan-to-scan comparison."],
-  ["Can I pay weekly?", "Yes. Pro and Team come in weekly or monthly billing. Weekly is perfect for a launch sprint; monthly saves about 25%."],
+  ["Is it really free?", "Yes. Every feature is free for everyone: verified auto-fix, live website scans, private repos and scan comparison. The only limit is a daily scan quota so the public service stays fast for everyone. There is no paid plan."],
+  ["Can I run it myself?", "Yes. SlopToSecure is open source. Clone the GitHub repo and run it on your laptop or server with a few commands, with no limits and no data leaving your machine (except optional CVE lookups)."],
   ["I built my app with Lovable / Bolt / v0 / Cursor. Is this for me?", "Yes. That's exactly who it's built for: we check the mistakes those tools commonly introduce, like exposed keys, missing RLS and client-side auth."],
 ];
 
@@ -80,15 +79,15 @@ function FixCard() {
             <span className="ml-2 font-mono text-xs text-slate-500">src/lib/ai.ts</span>
           </div>
           <div className="relative h-6 w-44 shrink-0 whitespace-nowrap text-right font-mono text-[11px] sm:text-xs">
-            <span className="fix-before absolute right-0 rounded-md bg-rose-500/15 px-2 py-1 text-rose-300">31 Â· F</span>
-            <span className="fix-after absolute right-0 rounded-md bg-emerald-500/15 px-2 py-1 text-emerald-300">94 Â· A âœ“ verified</span>
+            <span className="fix-before absolute right-0 rounded-md bg-rose-500/15 px-2 py-1 text-rose-300">31 · F</span>
+            <span className="fix-after absolute right-0 rounded-md bg-emerald-500/15 px-2 py-1 text-emerald-300">94 · A ✓ verified</span>
           </div>
         </div>
         <div className="relative overflow-hidden px-4 py-4 font-mono text-[12.5px] leading-6 [&_div]:truncate">
           <div className="text-slate-500">3 import OpenAI from &quot;openai&quot;;</div>
           <div className="relative h-6">
             <div className="fix-before absolute inset-x-0 -mx-4 bg-rose-500/10 px-4 text-rose-300">
-              4 const ai = new OpenAI({"{"} apiKey: <span className="rounded bg-rose-500/25 px-1">&quot;sk-proj-9fX2â€¦&quot;</span> {"}"});
+              4 const ai = new OpenAI({"{"} apiKey: <span className="rounded bg-rose-500/25 px-1">&quot;sk-proj-9fX2…&quot;</span> {"}"});
             </div>
             <div className="fix-after absolute inset-x-0 -mx-4 bg-emerald-500/10 px-4 text-emerald-300">
               4 const ai = new OpenAI({"{"} apiKey: <span className="rounded bg-emerald-500/20 px-1">process.env.OPENAI_API_KEY</span> {"}"});
@@ -140,16 +139,16 @@ export default function Home() {
             </p>
             <div className="mt-9 flex flex-wrap gap-3">
               <Link href="/signup" className="btn btn-primary !px-6 !py-3.5 text-base">
-                Scan my app free â†’
+                Scan my app free →
               </Link>
               <Link href="/attacks" className="btn btn-ghost !px-6 !py-3.5 text-base">
                 Explore {ATTACKS.length} attacks
               </Link>
             </div>
             <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-500">
-              <span>âœ“ No credit card</span>
-              <span>âœ“ 5 free scans / month</span>
-              <span>âœ“ Code never executed</span>
+              <span>✓ 100% free, no paid plans</span>
+              <span>✓ Open source</span>
+              <span>✓ Code never executed</span>
             </div>
           </div>
           <FixCard />
@@ -212,7 +211,7 @@ export default function Home() {
               ["Upload", "ZIP or GitHub URL. We index source, configs, manifests and infra files.", "rose"],
               ["Attack", "25 modules run hundreds of signatures while you watch the live terminal.", "amber"],
               ["Fix", "Review each bug with context, then apply safe fixes in one click.", "emerald"],
-              ["Verify", "We re-attack the patched code and show the before â†’ after score.", "cyan"],
+              ["Verify", "We re-attack the patched code and show the before → after score.", "cyan"],
             ].map(([t, d, c], i) => (
               <div key={t} className="card relative p-6">
                 <div
@@ -234,14 +233,14 @@ export default function Home() {
       <section className="mx-auto max-w-7xl px-5 py-24">
         <div className="grid items-center gap-12 lg:grid-cols-2">
           <div>
-            <div className="eyebrow">Pro Â· Verified Auto-Fix</div>
+            <div className="eyebrow">Verified Auto-Fix</div>
             <h2 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-[2.6rem] sm:leading-[1.1]">Don&apos;t trust a fix. Verify it.</h2>
             <p className="mt-5 text-lg leading-relaxed text-slate-400">
               Most tools hand you a patch and hope. We apply every fix to a copy of your project, then attack it again with all 25 modules. You see
               which issues are proven gone, which still need you, and whether any fix introduced something new.
             </p>
-            <Link href="/pricing" className="btn btn-ghost mt-8">
-              See plans â†’
+            <Link href="/signup" className="btn btn-ghost mt-8">
+              Try it on your app →
             </Link>
           </div>
           <div className="panel p-6">
@@ -252,12 +251,12 @@ export default function Home() {
             <div className="mt-6 flex items-center gap-6">
               <div className="text-center">
                 <div className="text-4xl font-bold text-rose-400">31</div>
-                <div className="text-xs text-slate-500">before Â· F</div>
+                <div className="text-xs text-slate-500">before · F</div>
               </div>
               <div className="h-px flex-1 bg-gradient-to-r from-rose-400/60 via-amber-300/60 to-emerald-400/60" />
               <div className="text-center">
                 <div className="text-4xl font-bold text-emerald-400">94</div>
-                <div className="text-xs text-slate-500">after Â· A</div>
+                <div className="text-xs text-slate-500">after · A</div>
               </div>
             </div>
             <div className="mt-6 grid grid-cols-3 gap-3 text-center">
@@ -273,9 +272,9 @@ export default function Home() {
               ))}
             </div>
             <div className="mt-5 space-y-1.5 font-mono text-[12px]">
-              <div className="text-emerald-300">âœ“ verified  Hardcoded OpenAI key â†’ env var</div>
-              <div className="text-emerald-300">âœ“ verified  TLS verification re-enabled</div>
-              <div className="text-emerald-300">âœ“ verified  CORS wildcard with credentials removed</div>
+              <div className="text-emerald-300">✓ verified  Hardcoded OpenAI key → env var</div>
+              <div className="text-emerald-300">✓ verified  TLS verification re-enabled</div>
+              <div className="text-emerald-300">✓ verified  CORS wildcard with credentials removed</div>
             </div>
           </div>
         </div>
@@ -310,7 +309,7 @@ export default function Home() {
               </p>
             </div>
             <Link href="/attacks" className="btn btn-ghost">
-              Browse the library â†’
+              Browse the library →
             </Link>
           </div>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -328,15 +327,35 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Pricing */}
-      <section id="pricing" className="mx-auto max-w-6xl px-5 py-24">
+      {/* Free & open source */}
+      <section id="open-source" className="mx-auto max-w-6xl px-5 py-24">
         <div className="text-center">
-          <div className="eyebrow">Pricing</div>
-          <h2 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-[2.6rem]">Start free. Pay weekly or monthly.</h2>
-          <p className="mx-auto mt-3 max-w-lg text-slate-400">Free finds and explains the bugs. Pro fixes them and proves it. Team adds private repos and regression tracking.</p>
+          <div className="eyebrow">Free &amp; open source</div>
+          <h2 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-[2.6rem]">Every feature. Free. For everyone.</h2>
+          <p className="mx-auto mt-3 max-w-xl text-slate-400">
+            Security shouldn&apos;t depend on your budget. No paid plans, no credit card, no locked features. The code is public, so you can check exactly what
+            we do with yours.
+          </p>
         </div>
-        <div className="mt-10">
-          <PricingTable />
+        <div className="mt-12 grid gap-5 md:grid-cols-3">
+          {[
+            ["Use it here", "Sign in with Google, GitHub or email and scan right away. Everything is included; a daily quota keeps the service fast for everyone."],
+            ["Run it yourself", "Clone the repo and start it with a few commands on your laptop or server. No limits, and your code never leaves your machine."],
+            ["Read every line", "The scanner, the rules and the benchmarks are public. Audit it, improve a rule, or add a check for your framework."],
+          ].map(([t, d]) => (
+            <div key={t} className="card p-7">
+              <div className="text-lg font-semibold text-white">{t}</div>
+              <p className="mt-2 text-sm leading-relaxed text-slate-400">{d}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-10 flex flex-wrap justify-center gap-3">
+          <Link href="/signup" className="btn btn-primary !px-6 !py-3">
+            Start scanning free →
+          </Link>
+          <a href="https://github.com/FounderMoiz/SlopToSecure" target="_blank" rel="noreferrer" className="btn btn-ghost !px-6 !py-3">
+            View source on GitHub
+          </a>
         </div>
       </section>
 
@@ -369,7 +388,7 @@ export default function Home() {
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-slate-300">Your first scan takes under a minute. No credit card.</p>
             <Link href="/signup" className="btn btn-primary mt-8 !px-7 !py-3.5 text-base">
-              Start free scan â†’
+              Start free scan →
             </Link>
           </div>
         </div>

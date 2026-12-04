@@ -64,6 +64,7 @@ async fn main() {
     let cfg = Config {
         cookie_secure: public_url.starts_with("https://"),
         public_url,
+        scans_per_day: env("SCANS_PER_DAY").and_then(|v| v.parse().ok()).filter(|n: &i64| *n > 0).unwrap_or(30),
         trust_proxy: env("TRUST_PROXY").is_some_and(|v| v == "1" || v == "true"),
         admin_emails: env("ADMIN_EMAILS").map(|v| v.split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect()).unwrap_or_default(),
         github: match (env("GITHUB_CLIENT_ID"), env("GITHUB_CLIENT_SECRET")) {
@@ -110,7 +111,6 @@ async fn main() {
         .route("/api/auth/github/callback", get(auth::github_callback))
         .route("/api/auth/google", get(auth::google_start))
         .route("/api/auth/google/callback", get(auth::google_callback))
-        .route("/api/billing/upgrade", post(auth::upgrade))
         .route("/api/scans", get(list_scans))
         .route("/api/scans/upload", post(upload))
         .route("/api/scans/github", post(github))
@@ -147,12 +147,12 @@ async fn modules() -> Json<serde_json::Value> {
 // ───────────────────────── Scan lifecycle ─────────────────────────
 
 fn new_scan(state: &Shared, user: &db::User, source: String) -> Result<Arc<Scan>, ApiError> {
-    let plan = auth::plan_of(user);
-    let limit = auth::scan_limit(user);
+    let limit = auth::scan_limit(state);
     if auth::scans_used(state, user) >= limit {
-        let period = auth::billing_of(user);
-        let next = if plan.id == "free" { "Upgrade to keep scanning." } else { "Your quota resets at the start of the next period." };
-        return Err(err(StatusCode::PAYMENT_REQUIRED, format!("You've used all {limit} scans in the {} plan this {period}. {next}", plan.name)));
+        return Err(err(
+            StatusCode::TOO_MANY_REQUESTS,
+            format!("You've used today's {limit} free scans. The limit resets at midnight UTC (it keeps the free service fair for everyone)."),
+        ));
     }
     {
         let map = state.scans.read().unwrap();

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { SEV_STYLE, type Finding } from "@/lib/api";
 
@@ -102,18 +101,6 @@ export default function FindingCard({
                 <div className="whitespace-pre bg-red-500/10 px-3 text-red-300">- {f.snippet}</div>
                 <div className="whitespace-pre bg-emerald-500/10 px-3 text-emerald-300">+ {f.fixed_line.trim()}</div>
               </div>
-            </div>
-          )}
-
-          {f.auto_fixable && !canFix && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-400/20 bg-emerald-400/[0.05] px-4 py-3">
-              <div>
-                <div className="text-sm font-medium text-emerald-200">A verified auto-fix is ready for this bug</div>
-                <div className="text-xs text-slate-400">Pro applies it in one click and re-scans to prove it worked. Or fix it by hand using the steps above.</div>
-              </div>
-              <Link href="/pricing" className="btn btn-primary !px-3 !py-1.5 text-xs">
-                Unlock with Pro
-              </Link>
             </div>
           )}
 

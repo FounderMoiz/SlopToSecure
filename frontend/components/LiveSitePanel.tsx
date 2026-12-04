@@ -157,11 +157,7 @@ export default function LiveSitePanel({ onStarted }: { onStarted?: () => void })
       {error && (
         <div className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
           {error.msg}{" "}
-          {error.upgrade && (
-            <Link href="/pricing" className="font-semibold underline">
-              See plans
-            </Link>
-          )}
+
         </div>
       )}
     </div>
