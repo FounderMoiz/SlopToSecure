@@ -19,6 +19,7 @@ static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| hash_password("timing-equ
 
 pub const SESSION_COOKIE: &str = "sts_session";
 const OAUTH_COOKIE: &str = "sts_oauth_state";
+const GOOGLE_COOKIE: &str = "sts_google_state";
 const SESSION_TTL: i64 = 30 * 24 * 3600;
 
 pub type ApiError = (StatusCode, Json<serde_json::Value>);
@@ -269,7 +270,7 @@ pub async fn me(State(state): State<Shared>, headers: HeaderMap) -> Result<Json<
 }
 
 pub async fn config(State(state): State<Shared>) -> Json<serde_json::Value> {
-    Json(json!({ "github_login": state.cfg.github.is_some(), "plans": PLANS }))
+    Json(json!({ "github_login": state.cfg.github.is_some(), "google_login": state.cfg.google.is_some(), "plans": PLANS }))
 }
 
 #[derive(Deserialize)]
@@ -386,10 +387,97 @@ pub async fn github_callback(State(state): State<Shared>, headers: HeaderMap, Qu
     } else {
         return fail("Your GitHub account has no verified email");
     };
-    let session = start_session(&state, user_id);
-    let clear_state = set_cookie(&state, OAUTH_COOKIE, "", 0);
+    oauth_done(&state, user_id, OAUTH_COOKIE)
+}
+
+/// Logs the user in after an OAuth flow and clears its one-time state cookie.
+fn oauth_done(state: &Shared, user_id: i64, state_cookie: &str) -> Response {
+    let session = start_session(state, user_id);
+    let clear_state = set_cookie(state, state_cookie, "", 0);
     let mut resp = Redirect::to("/dashboard").into_response();
     resp.headers_mut().append(header::SET_COOKIE, session.parse().unwrap());
     resp.headers_mut().append(header::SET_COOKIE, clear_state.parse().unwrap());
     resp
+}
+
+// ───────────────────────── Google OAuth (OpenID Connect) ─────────────────────────
+fn google_redirect(state: &Shared) -> String {
+    format!("{}/api/auth/google/callback", state.cfg.public_url)
+}
+
+pub async fn google_start(State(state): State<Shared>) -> Result<Response, ApiError> {
+    let g = state.cfg.google.as_ref().ok_or_else(|| err(StatusCode::NOT_FOUND, "Google login is not configured"))?;
+    let st = random_token();
+    let url = format!(
+        "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope=openid%20email%20profile&state={}&prompt=select_account",
+        enc(&g.client_id),
+        enc(&google_redirect(&state)),
+        st
+    );
+    Ok(([(header::SET_COOKIE, set_cookie(&state, GOOGLE_COOKIE, &st, 600))], Redirect::to(&url)).into_response())
+}
+
+#[derive(Deserialize)]
+struct GoogleUser {
+    sub: String,
+    email: Option<String>,
+    email_verified: Option<bool>,
+    name: Option<String>,
+    picture: Option<String>,
+}
+
+pub async fn google_callback(State(state): State<Shared>, headers: HeaderMap, Query(q): Query<CallbackQ>) -> Response {
+    let fail = |msg: &str| Redirect::to(&format!("/login?error={}", enc(msg))).into_response();
+    let Some(g) = state.cfg.google.clone() else { return fail("Google login is not configured") };
+    let expected = cookie_value(&headers, GOOGLE_COOKIE);
+    let (Some(code), Some(st)) = (q.code, q.state) else { return fail("Google login was cancelled") };
+    if expected.as_deref() != Some(st.as_str()) {
+        return fail("Login session expired, please try again");
+    }
+    let client = reqwest::Client::builder().user_agent("SlopToSecure").timeout(Duration::from_secs(15)).build().unwrap();
+    let redirect = google_redirect(&state);
+    let token: Option<String> = async {
+        client
+            .post("https://oauth2.googleapis.com/token")
+            .form(&[
+                ("code", code.as_str()),
+                ("client_id", g.client_id.as_str()),
+                ("client_secret", g.client_secret.as_str()),
+                ("redirect_uri", redirect.as_str()),
+                ("grant_type", "authorization_code"),
+            ])
+            .send()
+            .await
+            .ok()?
+            .json::<GhToken>()
+            .await
+            .ok()?
+            .access_token
+    }
+    .await;
+    let Some(token) = token else { return fail("Google did not accept the login") };
+    let gu: Option<GoogleUser> =
+        async { client.get("https://openidconnect.googleapis.com/v1/userinfo").bearer_auth(&token).send().await.ok()?.json().await.ok() }.await;
+    let Some(gu) = gu else { return fail("Could not read your Google profile") };
+    // Only a Google-verified email may sign in to (or get linked with) an account using that email.
+    let Some(email) = gu.email.filter(|_| gu.email_verified == Some(true)).map(|e| e.to_lowercase()) else {
+        return fail("Your Google account has no verified email");
+    };
+
+    let user_id = if let Some(u) = state.db.user_by_google(&gu.sub) {
+        u.id
+    } else if let Some(u) = state.db.user_by_email(&email) {
+        state.db.link_google(u.id, &gu.sub, gu.picture.as_deref());
+        u.id
+    } else {
+        let name: String = gu.name.unwrap_or_else(|| email.split('@').next().unwrap_or("").to_string()).chars().filter(|c| !c.is_control()).take(80).collect();
+        match state.db.create_user(&email, &name, None, None, gu.picture.as_deref(), initial_plan(&state, &email)) {
+            Ok(id) => {
+                state.db.link_google(id, &gu.sub, None);
+                id
+            }
+            Err(_) => return fail("Could not create your account"),
+        }
+    };
+    oauth_done(&state, user_id, GOOGLE_COOKIE)
 }

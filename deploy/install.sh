@@ -25,11 +25,16 @@ if [ ! -f .env ]; then
   read -rp "GitHub OAuth Client ID (enter to skip): " GHID
   GHSECRET=""
   if [ -n "$GHID" ]; then read -rsp "GitHub OAuth Client Secret: " GHSECRET; echo; fi
+  read -rp "Google OAuth Client ID (enter to skip): " GOID
+  GOSECRET=""
+  if [ -n "$GOID" ]; then read -rsp "Google OAuth Client Secret: " GOSECRET; echo; fi
   cat > .env <<ENV
 DOMAIN=$DOMAIN
 ADMIN_EMAILS=$ADMIN
 GITHUB_CLIENT_ID=$GHID
 GITHUB_CLIENT_SECRET=$GHSECRET
+GOOGLE_CLIENT_ID=$GOID
+GOOGLE_CLIENT_SECRET=$GOSECRET
 ENV
   chmod 600 .env
 fi

@@ -106,6 +106,8 @@ impl Db {
             "ALTER TABLE users ADD COLUMN billing TEXT NOT NULL DEFAULT 'month'",
             "ALTER TABLE scans ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE upgrade_requests ADD COLUMN billing TEXT NOT NULL DEFAULT 'month'",
+            "ALTER TABLE users ADD COLUMN google_id TEXT",
+            "CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google_id)",
         ] {
             let _ = conn.execute(m, []);
         }
@@ -133,6 +135,12 @@ impl Db {
             params![email, name, password_hash, github_id, avatar, plan, chrono::Utc::now().to_rfc3339()],
         )?;
         Ok(c.last_insert_rowid())
+    }
+    pub fn user_by_google(&self, sub: &str) -> Option<User> {
+        self.c().query_row(&format!("SELECT {USER_COLS} FROM users WHERE google_id=?1"), [sub], map_user).optional().ok().flatten()
+    }
+    pub fn link_google(&self, user_id: i64, sub: &str, avatar: Option<&str>) {
+        let _ = self.c().execute("UPDATE users SET google_id=?1, avatar_url=COALESCE(avatar_url, ?2) WHERE id=?3", params![sub, avatar, user_id]);
     }
     pub fn link_github(&self, user_id: i64, gid: i64, avatar: Option<&str>) {
         let _ = self.c().execute("UPDATE users SET github_id=?1, avatar_url=COALESCE(avatar_url, ?2) WHERE id=?3", params![gid, avatar, user_id]);

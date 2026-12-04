@@ -40,8 +40,12 @@ buttons add the user to an early-access list (`upgrade_requests` table).
    and starts it. Caddy obtains the HTTPS certificate automatically.
 4. Update later: `cd /opt/sloptosecure && git pull && cd deploy && docker compose up -d --build`
 
-Optional GitHub login: create an OAuth App at https://github.com/settings/developers with callback
-`https://YOUR_DOMAIN/api/auth/github/callback`, then put the ID/secret in `deploy/.env`.
+Optional social login (put the ID/secret in `deploy/.env`):
+- **Google:** https://console.cloud.google.com/apis/credentials → Create credentials → OAuth client ID →
+  Web application. Authorized redirect URI: `https://YOUR_DOMAIN/api/auth/google/callback`.
+  Then `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
+- **GitHub:** create an OAuth App at https://github.com/settings/developers with callback
+  `https://YOUR_DOMAIN/api/auth/github/callback`, then `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`.
 
 ## Structure
 
@@ -89,7 +93,7 @@ Rules live in `backend/src/rules.rs`; dependency advisories in `backend/src/deps
 | Method | Path                         | Purpose                               |
 |--------|------------------------------|---------------------------------------|
 | POST   | `/api/auth/signup` / `login` / `logout` | email + password (argon2, HttpOnly session cookie) |
-| GET    | `/api/auth/me`, `/api/auth/github` | current user + plan, GitHub OAuth     |
+| GET    | `/api/auth/me`, `/api/auth/github`, `/api/auth/google` | current user + plan, OAuth logins |
 | GET    | `/api/scans`                 | your scan history                     |
 | POST   | `/api/scans/upload`          | multipart `file` (.zip, ≤100 MB)      |
 | POST   | `/api/scans/github`          | `{ "url": "https://github.com/o/r" }` |
@@ -101,7 +105,7 @@ Rules live in `backend/src/rules.rs`; dependency advisories in `backend/src/deps
 All scan endpoints require login and only return your own scans.
 
 Backend env vars: `BIND_ADDR` (127.0.0.1:8080), `DATA_DIR` (data), `PUBLIC_URL`,
-`ADMIN_EMAILS`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `TRUST_PROXY`.
+`ADMIN_EMAILS`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TRUST_PROXY`.
 Frontend: `BACKEND_URL` (dev proxy target, default http://127.0.0.1:8080).
 
 ## Platform safety

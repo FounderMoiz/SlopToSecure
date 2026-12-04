@@ -130,8 +130,9 @@ impl Scan {
     }
 }
 
+/// OAuth app credentials (GitHub or Google).
 #[derive(Clone)]
-pub struct GithubOauth {
+pub struct OauthApp {
     pub client_id: String,
     pub client_secret: String,
 }
@@ -141,7 +142,8 @@ pub struct Config {
     pub cookie_secure: bool,
     pub trust_proxy: bool,
     pub admin_emails: Vec<String>,
-    pub github: Option<GithubOauth>,
+    pub github: Option<OauthApp>,
+    pub google: Option<OauthApp>,
 }
 
 pub struct AppState {

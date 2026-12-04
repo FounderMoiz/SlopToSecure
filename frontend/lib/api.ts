@@ -120,7 +120,7 @@ export const authApi = {
     const r = await fetch("/api/auth/me", { cache: "no-store" });
     return r.status === 401 ? null : asJson<Me>(r);
   },
-  config: async (): Promise<{ github_login: boolean; plans: Plan[] }> => asJson(await fetch("/api/auth/config")),
+  config: async (): Promise<{ github_login: boolean; google_login: boolean; plans: Plan[] }> => asJson(await fetch("/api/auth/config")),
   login: async (email: string, password: string): Promise<Me> => asJson(await jsonPost("/api/auth/login", { email, password })),
   signup: async (email: string, password: string, name: string): Promise<Me> => asJson(await jsonPost("/api/auth/signup", { email, password, name })),
   logout: async () => {

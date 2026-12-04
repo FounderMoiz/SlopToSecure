@@ -18,7 +18,7 @@ use axum::{Json, Router};
 use futures::stream::{self, BoxStream, StreamExt};
 use serde::Deserialize;
 use serde_json::json;
-use state::{AppState, Config, GithubOauth, Scan, Shared, Status};
+use state::{AppState, Config, OauthApp, Scan, Shared, Status};
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
@@ -62,11 +62,16 @@ async fn main() {
         trust_proxy: env("TRUST_PROXY").is_some_and(|v| v == "1" || v == "true"),
         admin_emails: env("ADMIN_EMAILS").map(|v| v.split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect()).unwrap_or_default(),
         github: match (env("GITHUB_CLIENT_ID"), env("GITHUB_CLIENT_SECRET")) {
-            (Some(client_id), Some(client_secret)) => Some(GithubOauth { client_id, client_secret }),
+            (Some(client_id), Some(client_secret)) => Some(OauthApp { client_id, client_secret }),
+            _ => None,
+        },
+        google: match (env("GOOGLE_CLIENT_ID"), env("GOOGLE_CLIENT_SECRET")) {
+            (Some(client_id), Some(client_secret)) => Some(OauthApp { client_id, client_secret }),
             _ => None,
         },
     };
-    println!("Public URL: {}  | GitHub login: {}", cfg.public_url, if cfg.github.is_some() { "on" } else { "off" });
+    let on = |b: bool| if b { "on" } else { "off" };
+    println!("Public URL: {}  | GitHub login: {} | Google login: {}", cfg.public_url, on(cfg.github.is_some()), on(cfg.google.is_some()));
 
     let state: Shared = Arc::new(AppState { scans: RwLock::new(HashMap::new()), work_root, db, cfg, limits: Mutex::new(HashMap::new()) });
 
@@ -98,6 +103,8 @@ async fn main() {
         .route("/api/auth/me", get(auth::me))
         .route("/api/auth/github", get(auth::github_start))
         .route("/api/auth/github/callback", get(auth::github_callback))
+        .route("/api/auth/google", get(auth::google_start))
+        .route("/api/auth/google/callback", get(auth::google_callback))
         .route("/api/billing/upgrade", post(auth::upgrade))
         .route("/api/scans", get(list_scans))
         .route("/api/scans/upload", post(upload))
