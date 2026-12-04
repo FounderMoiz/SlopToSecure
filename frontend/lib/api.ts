@@ -1,4 +1,5 @@
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+// Same-origin: Next.js rewrites (dev) or Caddy (production) route /api to the Rust engine.
+export const API_URL = "";
 
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
 
@@ -65,10 +66,80 @@ export interface LogLine {
   msg: string;
 }
 
+export class ApiError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
 async function asJson<T>(res: Response): Promise<T> {
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((body as { error?: string }).error ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError((body as { error?: string }).error ?? `Request failed (${res.status})`, res.status);
   return body as T;
+}
+
+// ── Accounts ──
+export interface Plan {
+  id: "free" | "pro" | "team";
+  name: string;
+  price_usd: number;
+  scans_per_month: number;
+  autofix_zip: boolean;
+  json_export: boolean;
+  history_days: number;
+}
+export interface User {
+  id: number;
+  email: string;
+  name: string;
+  avatar_url: string | null;
+  plan: string;
+  github_linked: boolean;
+  created_at: string;
+}
+export interface Me {
+  user: User;
+  plan: Plan;
+  scans_used: number;
+}
+
+const jsonPost = (url: string, body: unknown) =>
+  fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+export const authApi = {
+  me: async (): Promise<Me | null> => {
+    const r = await fetch("/api/auth/me", { cache: "no-store" });
+    return r.status === 401 ? null : asJson<Me>(r);
+  },
+  config: async (): Promise<{ github_login: boolean; plans: Plan[] }> => asJson(await fetch("/api/auth/config")),
+  login: async (email: string, password: string): Promise<Me> => asJson(await jsonPost("/api/auth/login", { email, password })),
+  signup: async (email: string, password: string, name: string): Promise<Me> => asJson(await jsonPost("/api/auth/signup", { email, password, name })),
+  logout: async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+  },
+  upgrade: async (plan: string): Promise<{ message: string }> => asJson(await jsonPost("/api/billing/upgrade", { plan })),
+};
+
+export interface ScanRow {
+  id: string;
+  source: string;
+  status: string;
+  score: number | null;
+  grade: string | null;
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+  total: number;
+  created_at: string;
+}
+
+export async function listScans(): Promise<ScanRow[]> {
+  return (await asJson<{ scans: ScanRow[] }>(await fetch("/api/scans", { cache: "no-store" }))).scans;
+}
+
+export async function deleteScan(id: string) {
+  return asJson(await fetch(`/api/scans/${id}`, { method: "DELETE" }));
 }
 
 export async function uploadZip(file: File): Promise<{ id: string }> {
@@ -91,7 +162,7 @@ export async function getScan(id: string): Promise<ScanView> {
   return asJson(await fetch(`${API_URL}/api/scans/${id}`, { cache: "no-store" }));
 }
 
-export async function getModules(): Promise<{ modules: { name: string; owasp: string; signatures: number }[]; signatures: number }> {
+export async function getModules(): Promise<{ modules: { name: string; owasp: string; signatures: number }[]; signatures: number; languages: string[] }> {
   return asJson(await fetch(`${API_URL}/api/modules`));
 }
 
@@ -109,14 +180,14 @@ export async function downloadFixed(id: string, ids?: string[]): Promise<{ appli
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ids: ids ?? [] }),
   });
-  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Fix failed");
+  if (!res.ok) throw new ApiError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Fix failed", res.status);
   saveBlob(await res.blob(), `fixed-project-${id.slice(0, 8)}.zip`);
   return { applied: Number(res.headers.get("x-fixes-applied") ?? 0), skipped: Number(res.headers.get("x-fixes-skipped") ?? 0) };
 }
 
 export async function downloadReport(id: string, format: "html" | "json") {
   const res = await fetch(`${API_URL}/api/scans/${id}/report?format=${format}`);
-  if (!res.ok) throw new Error("Report not available yet");
+  if (!res.ok) throw new ApiError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Report not available yet", res.status);
   saveBlob(await res.blob(), `security-report-${id.slice(0, 8)}.${format}`);
 }
 

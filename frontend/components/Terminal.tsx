@@ -42,6 +42,7 @@ export default function Terminal({ scanId, onDone }: { scanId: string; onDone: (
       if (seen.has(line.seq)) return;
       seen.add(line.seq);
       if (line.level === "done") {
+        es.close();
         setLive(false);
         doneRef.current();
       }
@@ -59,6 +60,8 @@ export default function Terminal({ scanId, onDone }: { scanId: string; onDone: (
   }, [lines, open, tall]);
 
   const modules = lines.filter((l) => l.level === "attack").length;
+  const totalMatch = [...lines].reverse().find((l) => l.level === "attack")?.msg.match(/\[\d+\/(\d+)\]/);
+  const totalModules = totalMatch ? totalMatch[1] : "25";
   const vulns = lines.filter((l) => l.level === "vuln" && l.msg.includes("✗")).length;
 
   return (
@@ -81,7 +84,7 @@ export default function Terminal({ scanId, onDone }: { scanId: string; onDone: (
         </div>
         <div className="flex items-center gap-4 font-mono text-slate-400">
           <span>
-            modules <b className="text-cyan-300">{modules}</b>/21
+            modules <b className="text-cyan-300">{modules}</b>/{totalModules}
           </span>
           <span>
             vulns <b className="text-red-400">{vulns}</b>

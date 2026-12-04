@@ -5,7 +5,9 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import Terminal from "@/components/Terminal";
 import FindingCard from "@/components/FindingCard";
-import { downloadFixed, downloadReport, getScan, SEV_ORDER, SEV_STYLE, type ScanView, type Severity } from "@/lib/api";
+import { ApiError, downloadFixed, downloadReport, getScan, SEV_ORDER, SEV_STYLE, type ScanView, type Severity } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { useRouter } from "next/navigation";
 
 function ScoreRing({ score, grade }: { score: number; grade: string }) {
   const r = 42;
@@ -38,6 +40,10 @@ function ScoreRing({ score, grade }: { score: number; grade: string }) {
 
 export default function ScanPage() {
   const { id } = useParams<{ id: string }>();
+  const { me, loading: authLoading, refresh } = useAuth();
+  const router = useRouter();
+  const canZip = !!me?.plan.autofix_zip;
+  const canJson = !!me?.plan.json_export;
   const [scan, setScan] = useState<ScanView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sevFilter, setSevFilter] = useState<Set<Severity>>(new Set());
@@ -54,13 +60,21 @@ export default function ScanPage() {
       setScan(s);
       if (s.status === "completed") setSelected(new Set(s.findings.filter((f) => f.auto_fixable).map((f) => f.id)));
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return router.replace(`/login?next=/scan/${id}`);
       setLoadError(e instanceof Error ? e.message : "Failed to load scan");
     }
-  }, [id]);
+  }, [id, router]);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!me) router.replace(`/login?next=/scan/${id}`);
+    else load();
+  }, [load, me, authLoading, id, router]);
+
+  const onDone = useCallback(() => {
     load();
-  }, [load]);
+    refresh();
+  }, [load, refresh]);
 
   const findings = useMemo(() => {
     if (!scan) return [];
@@ -116,13 +130,23 @@ export default function ScanPage() {
             </div>
             {done && (
               <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={() => act("fix")}
-                  disabled={!!busy || selected.size === 0}
-                  className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
-                >
-                  {busy === "fix" ? "Applying fixes…" : `Apply ${selected.size} fix${selected.size === 1 ? "" : "es"} & download`}
-                </button>
+                {canZip ? (
+                  <button
+                    onClick={() => act("fix")}
+                    disabled={!!busy || selected.size === 0}
+                    className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
+                  >
+                    {busy === "fix" ? "Applying fixes…" : `Apply ${selected.size} fix${selected.size === 1 ? "" : "es"} & download`}
+                  </button>
+                ) : (
+                  <Link
+                    href="/pricing"
+                    title="One-click fixed project download is a Pro feature"
+                    className="rounded-lg border border-emerald-400/40 bg-emerald-400/10 px-4 py-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-400/20"
+                  >
+                    🔒 Download {scan.counts.auto_fixable} fixes (Pro)
+                  </Link>
+                )}
                 <button
                   onClick={() => act("html")}
                   disabled={!!busy}
@@ -132,7 +156,8 @@ export default function ScanPage() {
                 </button>
                 <button
                   onClick={() => act("json")}
-                  disabled={!!busy}
+                  disabled={!!busy || !canJson}
+                  title={canJson ? "" : "JSON export is a Pro feature"}
                   className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-40"
                 >
                   JSON
@@ -321,7 +346,7 @@ export default function ScanPage() {
         </>
       )}
 
-      <Terminal scanId={id} onDone={load} />
+      {me && <Terminal scanId={id} onDone={onDone} />}
     </main>
   );
 }

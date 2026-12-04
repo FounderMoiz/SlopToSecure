@@ -47,6 +47,7 @@ struct Inner {
 
 pub struct Scan {
     pub id: Uuid,
+    pub user_id: i64,
     pub source: String,
     pub created: Instant,
     pub created_at: String,
@@ -65,10 +66,11 @@ pub struct Snapshot {
 }
 
 impl Scan {
-    pub fn new(id: Uuid, source: String, workdir: PathBuf) -> Self {
+    pub fn new(id: Uuid, user_id: i64, source: String, workdir: PathBuf) -> Self {
         let (tx, _) = broadcast::channel(8192);
         Scan {
             id,
+            user_id,
             source,
             created: Instant::now(),
             created_at: chrono::Utc::now().to_rfc3339(),
@@ -118,15 +120,36 @@ impl Scan {
         self.log("done", "failed");
     }
 
+    pub fn logs(&self) -> Vec<LogLine> {
+        self.inner.lock().unwrap().logs.clone()
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         let inner = self.inner.lock().unwrap();
         Snapshot { status: inner.status, findings: inner.findings.clone(), stats: inner.stats.clone(), error: inner.error.clone() }
     }
 }
 
+#[derive(Clone)]
+pub struct GithubOauth {
+    pub client_id: String,
+    pub client_secret: String,
+}
+
+pub struct Config {
+    pub public_url: String,
+    pub cookie_secure: bool,
+    pub trust_proxy: bool,
+    pub admin_emails: Vec<String>,
+    pub github: Option<GithubOauth>,
+}
+
 pub struct AppState {
     pub scans: RwLock<HashMap<Uuid, Arc<Scan>>>,
     pub work_root: PathBuf,
+    pub db: crate::db::Db,
+    pub cfg: Config,
+    pub limits: Mutex<HashMap<String, Vec<Instant>>>,
 }
 
 pub type Shared = Arc<AppState>;

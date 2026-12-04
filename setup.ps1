@@ -16,7 +16,6 @@ Push-Location "$root\backend"; cargo build --release; if ($LASTEXITCODE) { throw
 
 Write-Host "==> Installing frontend packages..." -ForegroundColor Cyan
 Push-Location "$root\frontend"
-if (-not (Test-Path ".env.local")) { Copy-Item ".env.local.example" ".env.local" }
 npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw "npm install failed" }
 Write-Host "==> Building frontend (production)..." -ForegroundColor Cyan
 npx next build; if ($LASTEXITCODE) { throw "frontend build failed" }

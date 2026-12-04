@@ -53,7 +53,18 @@ pub enum Lang {
     Docker,
     Shell,
     Rules,
+    C,
+    Rust,
+    Swift,
+    Dart,
+    Solidity,
 }
+
+pub const LANGUAGE_NAMES: &[&str] = &[
+    "JavaScript", "TypeScript", "Python", "PHP", "Java", "Kotlin", "Scala", "Go", "Ruby", "C#", "C", "C++", "Rust", "Swift",
+    "Dart/Flutter", "Solidity", "HTML/EJS/Jinja/Twig/Handlebars", "SQL", "Shell", "Dockerfile", "YAML/JSON/TOML/XML/ENV",
+    "Firebase Rules", "GitHub Actions", "Kubernetes", "Android Manifest", "iOS Info.plist",
+];
 
 impl Lang {
     pub fn name(&self) -> &'static str {
@@ -71,6 +82,11 @@ impl Lang {
             Lang::Docker => "Dockerfile",
             Lang::Shell => "Shell",
             Lang::Rules => "Firebase Rules",
+            Lang::C => "C/C++",
+            Lang::Rust => "Rust",
+            Lang::Swift => "Swift",
+            Lang::Dart => "Dart/Flutter",
+            Lang::Solidity => "Solidity",
         }
     }
 
@@ -109,11 +125,16 @@ impl Lang {
             | "erb" | "cshtml" | "liquid" => Lang::Template,
             "sql" => Lang::Sql,
             "txt" if name.starts_with("requirements") => Lang::Config,
-            "json" | "yml" | "yaml" | "toml" | "ini" | "env" | "xml" | "properties" | "conf" | "cfg" => {
+            "json" | "yml" | "yaml" | "toml" | "ini" | "env" | "xml" | "properties" | "conf" | "cfg" | "plist" | "gradle" | "tf" => {
                 Lang::Config
             }
             "sh" | "bash" | "zsh" | "ps1" => Lang::Shell,
             "rules" => Lang::Rules,
+            "c" | "h" | "cpp" | "cc" | "cxx" | "hpp" | "hh" | "m" | "mm" => Lang::C,
+            "rs" => Lang::Rust,
+            "swift" => Lang::Swift,
+            "dart" => Lang::Dart,
+            "sol" => Lang::Solidity,
             _ => return None,
         })
     }
@@ -139,6 +160,7 @@ impl Lang {
             Lang::Go => format!("os.Getenv(\"{name}\")"),
             Lang::Java => format!("System.getenv(\"{name}\")"),
             Lang::CSharp => format!("Environment.GetEnvironmentVariable(\"{name}\")"),
+            Lang::Rust => format!("std::env::var(\"{name}\").unwrap_or_default()"),
             _ => return None,
         })
     }
@@ -147,6 +169,10 @@ impl Lang {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Category {
     Secrets,
+    AiLlm,
+    OtherInjection,
+    MemorySafety,
+    SmartContract,
     SqlInjection,
     NoSqlInjection,
     Xss,
@@ -171,12 +197,14 @@ pub enum Category {
 
 pub const ALL_CATEGORIES: &[Category] = &[
     Category::Secrets,
+    Category::AiLlm,
     Category::SqlInjection,
     Category::NoSqlInjection,
     Category::Xss,
     Category::CommandInjection,
     Category::CodeInjection,
     Category::TemplateInjection,
+    Category::OtherInjection,
     Category::PathTraversal,
     Category::Ssrf,
     Category::OpenRedirect,
@@ -189,6 +217,8 @@ pub const ALL_CATEGORIES: &[Category] = &[
     Category::MassAssignment,
     Category::Redos,
     Category::Logging,
+    Category::MemorySafety,
+    Category::SmartContract,
     Category::Dependencies,
     Category::Infrastructure,
 ];
@@ -197,6 +227,10 @@ impl Category {
     pub fn name(&self) -> &'static str {
         match self {
             Category::Secrets => "Secrets & Credential Leaks",
+            Category::AiLlm => "AI / LLM Security",
+            Category::OtherInjection => "LDAP / XPath / Header / Log Injection",
+            Category::MemorySafety => "Memory Safety (C/C++/Rust)",
+            Category::SmartContract => "Smart Contract Security (Solidity)",
             Category::SqlInjection => "SQL Injection",
             Category::NoSqlInjection => "NoSQL Injection",
             Category::Xss => "Cross-Site Scripting (XSS)",
@@ -222,6 +256,10 @@ impl Category {
     pub fn owasp(&self) -> &'static str {
         match self {
             Category::Secrets | Category::Crypto => "A02:2021 Cryptographic Failures",
+            Category::AiLlm => "OWASP LLM Top 10 (2025)",
+            Category::OtherInjection => "A03:2021 Injection",
+            Category::MemorySafety => "CWE Top 25: Memory Safety",
+            Category::SmartContract => "SWC Registry / OWASP Smart Contract Top 10",
             Category::SqlInjection
             | Category::NoSqlInjection
             | Category::Xss
@@ -436,7 +474,7 @@ fn build_rules() -> Vec<Rule> {
             .auto(r#"(\bSECRET_KEY\s*=\s*|secret_key\s*=\s*|\[["']SECRET_KEY["']\]\s*=\s*)["'][^"']+["']"#, r#"${1}os.environ["SECRET_KEY"]"#)
             .d("Django/Flask SECRET_KEY signs sessions, CSRF tokens and password-reset links. If it leaks, attackers can forge all of them (and sometimes get RCE via pickle sessions).",
                "Generate a new random key and load it from the environment (remember to `import os`).", r#"SECRET_KEY = os.environ["SECRET_KEY"]"#),
-        rule("secret-public-env-exposure", Secrets, High, "CWE-200", ANY, "Secret exposed through a public (browser) env variable", r"\b(NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|PUBLIC)_[A-Z0-9_]*(SECRET|PRIVATE|SERVICE_ROLE|PASSWORD|STRIPE_SK|OPENAI|ANTHROPIC)[A-Z0-9_]*")
+        rule("secret-public-env-exposure", Secrets, High, "CWE-200", ANY, "Secret exposed through a public (browser) env variable", r"\b(NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|PUBLIC)_[A-Z0-9_]*(SECRET|PRIVATE|SERVICE_ROLE|PASSWORD|STRIPE_SK|OPENAI|ANTHROPIC|GEMINI|GROQ|MISTRAL|DEEPSEEK|REPLICATE|HUGGINGFACE|HF_TOKEN|ELEVENLABS|RESEND)[A-Z0-9_]*")
             .d("Variables prefixed with NEXT_PUBLIC_/VITE_/REACT_APP_ are bundled into the JavaScript shipped to every visitor. A secret here is public.",
                "Remove the public prefix and only use the value in server code (API routes, server actions, edge functions).",
                "// server-only: app/api/chat/route.ts\nconst key = process.env.OPENAI_API_KEY;"),
@@ -845,5 +883,152 @@ fn build_rules() -> Vec<Rule> {
             .d("Secrets in logs end up in log aggregators, CI output and browser consoles.", "Never log credentials; redact sensitive fields.", "logger.info({ userId }, 'login ok');"),
         rule("log-sensitive-py", Logging, Low, "CWE-532", PY, "Sensitive data written to logs (Python)", r"(?i)(print|logging\.\w+|logger\.\w+)\s*\(.*\b(password|secret|token|api_key|authorization)\b")
             .d("Credentials in logs leak.", "Redact before logging.", "logger.info('login ok for %s', user_id)"),
+
+        // ───────────────────────── More secrets ─────────────────────────
+        rule("secret-groq", Secrets, Critical, "CWE-798", ANY, "Groq API key exposed", r"\b(?P<v>gsk_[A-Za-z0-9]{40,})")
+            .secret(Some("GROQ_API_KEY"))
+            .d("A Groq API key is hardcoded and can be abused for paid inference.", "Revoke it and load it from a server-side env var.", "const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });"),
+        rule("secret-huggingface", Secrets, High, "CWE-798", ANY, "Hugging Face token exposed", r"\b(?P<v>hf_[A-Za-z0-9]{30,})")
+            .secret(Some("HF_TOKEN"))
+            .d("A Hugging Face token can access private models/datasets and inference billing.", "Revoke it at huggingface.co/settings/tokens.", "token = os.environ[\"HF_TOKEN\"]"),
+        rule("secret-replicate", Secrets, High, "CWE-798", ANY, "Replicate API token exposed", r"\b(?P<v>r8_[A-Za-z0-9]{30,})")
+            .secret(Some("REPLICATE_API_TOKEN"))
+            .d("A Replicate token lets anyone run models on your bill.", "Revoke and move server-side.", "process.env.REPLICATE_API_TOKEN"),
+        rule("secret-npm-token", Secrets, Critical, "CWE-798", ANY, "npm access token exposed", r"\b(?P<v>npm_[A-Za-z0-9]{36})\b")
+            .secret(Some("NPM_TOKEN"))
+            .d("An npm token can publish malicious versions of your packages (supply-chain attack).", "Revoke it on npmjs.com and use CI secrets.", "//registry.npmjs.org/:_authToken=${NPM_TOKEN}"),
+        rule("secret-telegram-bot", Secrets, High, "CWE-798", ANY, "Telegram bot token exposed", r#"["'](?P<v>\d{8,10}:AA[A-Za-z0-9_\-]{33})["']"#)
+            .secret(Some("TELEGRAM_BOT_TOKEN"))
+            .d("Anyone with the bot token controls your bot and can read its messages.", "Regenerate with @BotFather and use an env var.", "process.env.TELEGRAM_BOT_TOKEN"),
+        rule("secret-discord-webhook", Secrets, Medium, "CWE-798", ANY, "Discord webhook URL exposed", r"(?P<v>https://(ptb\.|canary\.)?discord(app)?\.com/api/webhooks/\d+/[A-Za-z0-9_\-]+)")
+            .secret(Some("DISCORD_WEBHOOK_URL"))
+            .d("Anyone can post into your Discord channel with this URL.", "Delete and recreate the webhook; store it server-side.", "process.env.DISCORD_WEBHOOK_URL"),
+        rule("secret-mailgun", Secrets, High, "CWE-798", ANY, "Mailgun API key exposed", r"\b(?P<v>key-[0-9a-f]{32})\b")
+            .secret(Some("MAILGUN_API_KEY"))
+            .d("A Mailgun key allows sending email from your domain.", "Rotate the key and use an env var.", "process.env.MAILGUN_API_KEY"),
+
+        // ───────────────────────── AI / LLM (OWASP LLM Top 10) ─────────────────────────
+        rule("llm-browser-key", AiLlm, Critical, "CWE-522", JS, "LLM SDK used directly in the browser (dangerouslyAllowBrowser)", r"dangerouslyAllowBrowser\s*:\s*true")
+            .d("This ships your OpenAI/Anthropic API key to every visitor. Anyone can copy it from DevTools and burn your credits. (LLM02: Sensitive Information Disclosure)",
+               "Call the model from a server route (API route / server action / edge function) and keep the key server-side.",
+               "// app/api/chat/route.ts\nconst client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });"),
+        rule("llm-prompt-injection-system-js", AiLlm, Medium, "CWE-1427", JS, "User input inserted into the system prompt", r#"role\s*:\s*["']system["']\s*,\s*content\s*:\s*`[^`]*\$\{"#)
+            .d("Interpolating user-controlled text into the system prompt makes prompt injection trivial: users can override your instructions, leak the prompt or abuse tools. (LLM01: Prompt Injection)",
+               "Keep the system prompt static. Put user input only in a `user` message, clearly delimited, and never trust it for authorization.",
+               "messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: userInput }]"),
+        rule("llm-prompt-injection-system-py", AiLlm, Medium, "CWE-1427", PY, "User input inserted into the system prompt (Python)", r#"["']role["']\s*:\s*["']system["']\s*,\s*["']content["']\s*:\s*(f["']|.*\.format\()"#)
+            .d("Formatting user data into the system prompt enables prompt injection (LLM01).", "Use a constant system prompt; send user input as a separate user message.", r#"[{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}]"#),
+        rule("llm-output-exec", AiLlm, Critical, "CWE-94", CODE, "LLM output executed as code", r"(?i)\b(eval|exec|execSync|new\s+Function|subprocess\.\w+|os\.system)\s*\(.*(completion|choices\[0\]|message\.content|output_text|llm_?(output|response)|ai_?(output|response)|generated_?code|response\.text)")
+            .d("Executing model output gives anyone who can influence the prompt (including content the model reads) remote code execution. (LLM05: Improper Output Handling)",
+               "Never execute model output. If you must run generated code, use an isolated sandbox with no secrets or network.", "// run generated code only inside an isolated container / e2b sandbox"),
+        rule("llm-output-html", AiLlm, High, "CWE-79", JS, "LLM output rendered as raw HTML", r"(?i)(innerHTML\s*=|dangerouslySetInnerHTML|v-html|\{@html).*(completion|choices|message\.content|aiResponse|ai_response|llm|output_text|generated|answer)")
+            .d("Model output can contain attacker-injected HTML/JS (via prompt injection from web pages, documents or users). Rendering it raw is XSS. (LLM05)",
+               "Render as text or markdown with a sanitizer (react-markdown without rehype-raw, or DOMPurify).", "<ReactMarkdown>{answer}</ReactMarkdown>"),
+        rule("llm-output-sql", AiLlm, High, "CWE-89", CODE, "LLM output used in a database query", r"(?i)\.(query|execute|raw|executemany|\$queryRawUnsafe)\s*\(.*(completion|choices\[0\]|message\.content|output_text|llm_?(output|response)|generated_?sql|ai_?sql)")
+            .d("Text-to-SQL output run directly lets prompt injection drop tables or read other users' data. (LLM05/LLM06 Excessive Agency)",
+               "Use a read-only DB role, an allow-list of query shapes, and row-level security; never run generated SQL with admin rights.", "-- connect with a read-only role scoped by RLS"),
+        rule("llm-langchain-dangerous", AiLlm, High, "CWE-94", JS_PY, "Agent tool allows arbitrary code / requests", r"allow_dangerous_code\s*=\s*True|allow_dangerous_requests\s*=\s*True|allowDangerousRequests\s*:\s*true|PythonREPLTool|PythonAstREPLTool|ShellTool\s*\(|LLMMathChain|PALChain")
+            .d("Giving an agent a Python/shell tool or unrestricted HTTP means a prompt injection becomes RCE or SSRF. (LLM06: Excessive Agency)",
+               "Remove the tool, or run it in a locked-down sandbox and require human approval for side effects.", "# tools = [search_docs]  # only narrow, read-only tools"),
+        rule("llm-trust-remote-code", AiLlm, High, "CWE-829", PY, "trust_remote_code=True when loading a model", r"trust_remote_code\s*=\s*True")
+            .d("This runs arbitrary Python shipped inside a model repository. A malicious or compromised model = code execution. (LLM03: Supply Chain)",
+               "Only enable for models you have reviewed and pinned to a commit hash.", "AutoModel.from_pretrained(name, revision=\"<commit-sha>\")"),
+        rule("llm-unsafe-model-load", AiLlm, Medium, "CWE-502", PY, "torch.load without weights_only (pickle RCE)", r"torch\.load\s*\(")
+            .ex(r"weights_only\s*=\s*True")
+            .auto(r"torch\.load\s*\(([^()]*)\)", "torch.load(${1}, weights_only=True)")
+            .d("torch.load unpickles arbitrary objects; a malicious checkpoint executes code. (LLM03/LLM04)", "Use weights_only=True or safetensors.", "torch.load(path, weights_only=True)"),
+        rule("llm-no-output-limit", AiLlm, Low, "CWE-770", JS_PY, "LLM call without max tokens (denial of wallet)", r"(chat\.completions\.create|messages\.create|responses\.create|generateText|streamText)\s*\(")
+            .ex(r"(?i)max_?tokens|maxTokens|max_output_tokens|maxOutputTokens")
+            .d("Unbounded generations let users run up your AI bill (LLM10: Unbounded Consumption). Combine with per-user rate limits.",
+               "Set max tokens and rate-limit the endpoint per user.", "await openai.chat.completions.create({ model, messages, max_tokens: 800 })"),
+
+        // ───────────────────────── Other injection ─────────────────────────
+        rule("inj-ldap", OtherInjection, High, "CWE-90", CODE, "LDAP query with user input", r"(?i)(ldap\w*\.search\w*|search_s|ldap_search|DirectorySearcher).*(req\.|request\.|\$_(GET|POST|REQUEST)|params\[|getParameter)")
+            .d("Unescaped input in LDAP filters lets attackers bypass login with `*)(uid=*))(|(uid=*`.", "Escape filter values (ldap-escape / ldap.filter.escape_filter_chars).", "filter = f\"(uid={escape_filter_chars(user)})\""),
+        rule("inj-xpath", OtherInjection, High, "CWE-643", CODE, "XPath query with user input", r"(?i)(xpath|selectNodes|selectSingleNode|evaluate)\s*\(.*(\+\s*\w*req|request\.|\$_(GET|POST)|getParameter|\$\{)")
+            .d("String-built XPath allows injection like `' or '1'='1` to read the whole document.", "Use parameterized XPath (variables) or validate input strictly.", "xpath.evaluate(\"//user[@name=$name]\", doc, resolver)"),
+        rule("inj-header-crlf", OtherInjection, Medium, "CWE-113", JS, "Response header set from request data (CRLF injection)", r"res\.(setHeader|header|set|append)\s*\([^,]+,\s*req\.(query|body|params|headers)")
+            .d("Unvalidated header values can split responses, set cookies or poison caches.", "Validate against an allow-list and strip \\r\\n.", "res.setHeader('X-Lang', ALLOWED.has(lang) ? lang : 'en');"),
+        rule("inj-header-php", OtherInjection, Medium, "CWE-113", PHP, "header() with request data", r"(?i)\bheader\s*\(.*\$_(GET|POST|REQUEST|COOKIE)")
+            .ex(r"(?i)Location:")
+            .d("Request data inside header() can inject headers.", "Never put raw input in headers.", "header('Content-Type: text/html');"),
+        rule("inj-email-header", OtherInjection, Medium, "CWE-93", PHP, "mail() with request data (email header injection)", r"\bmail\s*\(.*\$_(GET|POST|REQUEST)")
+            .d("Attackers inject extra headers (Bcc:) to turn your form into a spam relay.", "Validate addresses with filter_var and use a mail library.", "filter_var($email, FILTER_VALIDATE_EMAIL)"),
+        rule("inj-log", OtherInjection, Low, "CWE-117", CODE, "Request data written to logs (log forging)", r"(?i)\b(logger|log|logging)\.(info|warn|warning|error|debug)\s*\(.*(req\.(query|body|params|headers)|request\.(args|form|GET|POST))")
+            .ex(r"(?i)password|token|secret")
+            .d("Newlines in logged input let attackers forge log entries and hide attacks.", "Log structured fields (JSON) and strip control characters.", "logger.info({ path: req.path }, 'request');"),
+        rule("inj-host-header", OtherInjection, Medium, "CWE-644", CODE, "Host header used to build links (password-reset poisoning)", r"(?i)(reset|verify|confirm|invite|magic|activation).*(req\.headers\.host|req\.get\(\s*['\x22]host|request\.host|get_host\(\)|HTTP_HOST)")
+            .d("Attackers send a fake Host header so your reset email links point to their server and leak tokens.", "Build URLs from a configured PUBLIC_URL, not the request.", "const link = `${process.env.PUBLIC_URL}/reset?token=${t}`;"),
+        rule("inj-csv-formula", OtherInjection, Low, "CWE-1236", JS_PY, "CSV export without formula escaping", r"(?i)(text/csv|\.csv['\x22]|csv\.writer|json2csv|papaparse\.unparse|to_csv\s*\()")
+            .ex(r"(?i)escape|sanitize|formula")
+            .d("Cells starting with = + - @ execute as formulas when opened in Excel (CSV injection).", "Prefix such cells with a single quote when exporting user data.", "const safe = /^[=+\\-@]/.test(v) ? `'${v}` : v;"),
+        rule("crypto-timing-compare", Crypto, Medium, "CWE-208", JS_PY, "Secret compared with == (timing attack)", r"(?i)\b\w*(signature|hmac|digest|api_?key|secret|webhook_?token)\w*\s*(===|!==|==|!=)\s*\w*(req\.|request\.|headers|params|body|provided|incoming|received)")
+            .d("Normal string comparison returns early, leaking how many characters matched.", "Use crypto.timingSafeEqual / hmac.compare_digest.", "crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b))"),
+
+        // ───────────────────────── Mobile ─────────────────────────
+        rule("mobile-android-debuggable", Misconfig, High, "CWE-489", CFG, "Android app is debuggable", r#"android:debuggable\s*=\s*"true""#)
+            .auto(r#"android:debuggable\s*=\s*"true""#, r#"android:debuggable="false""#)
+            .d("Debuggable release builds let anyone attach a debugger and read app memory/secrets.", "Remove the attribute (release builds default to false).", r#"android:debuggable="false""#),
+        rule("mobile-android-cleartext", Misconfig, Medium, "CWE-319", CFG, "Android allows cleartext HTTP", r#"android:usesCleartextTraffic\s*=\s*"true""#)
+            .auto(r#"android:usesCleartextTraffic\s*=\s*"true""#, r#"android:usesCleartextTraffic="false""#)
+            .d("Cleartext traffic can be intercepted on public Wi-Fi.", "Disable it and use HTTPS.", r#"android:usesCleartextTraffic="false""#),
+        rule("mobile-android-backup", Misconfig, Low, "CWE-530", CFG, "Android allowBackup enabled", r#"android:allowBackup\s*=\s*"true""#)
+            .d("App data (tokens, DBs) can be extracted via adb backup.", "Set allowBackup=false or define backup rules.", r#"android:allowBackup="false""#),
+        rule("mobile-ios-ats", Misconfig, Medium, "CWE-319", CFG, "iOS App Transport Security disabled", r"NSAllowsArbitraryLoads")
+            .d("ATS exceptions allow insecure HTTP connections.", "Remove NSAllowsArbitraryLoads; use per-domain exceptions only if unavoidable.", "<key>NSAllowsArbitraryLoads</key><false/>"),
+        rule("mobile-insecure-storage", AuthJwt, Medium, "CWE-922", &[Js, Swift, Dart, Java], "Secrets stored in insecure local storage (mobile)", r"(?i)(UserDefaults|SharedPreferences|AsyncStorage|getSharedPreferences).*(password|token|secret|api_?key|session)")
+            .d("UserDefaults/SharedPreferences/AsyncStorage are plain files readable on rooted/jailbroken devices and backups.", "Use Keychain (iOS), EncryptedSharedPreferences/Keystore (Android), expo-secure-store / flutter_secure_storage.", "await SecureStore.setItemAsync('token', token);"),
+        rule("mobile-webview-js-bridge", CodeInjection, High, "CWE-749", JAVA, "WebView JavaScript interface exposed", r"addJavascriptInterface\s*\(")
+            .d("Any page loaded in the WebView can call your exposed Java methods.", "Only load trusted content and annotate minimal methods with @JavascriptInterface.", "webView.loadUrl(\"https://trusted.example.com\")"),
+        rule("mobile-dart-bad-cert", Crypto, High, "CWE-295", &[Dart], "Flutter accepts any TLS certificate", r"badCertificateCallback\s*=.*=>\s*true")
+            .d("Returning true accepts every certificate (MITM).", "Remove the callback or pin the certificate properly.", "// remove badCertificateCallback"),
+
+        // ───────────────────────── Rust ─────────────────────────
+        rule("rust-tls-invalid-certs", Crypto, High, "CWE-295", &[Rust], "TLS certificate validation disabled (Rust)", r"danger_accept_invalid_(certs|hostnames)\s*\(\s*true\s*\)")
+            .auto(r"danger_accept_invalid_(certs|hostnames)\s*\(\s*true\s*\)", "danger_accept_invalid_${1}(false)")
+            .d("Accepting invalid certificates enables MITM.", "Keep validation on; add your CA with add_root_certificate.", ".add_root_certificate(cert)"),
+        rule("rust-sqli-format", SqlInjection, High, "CWE-89", &[Rust], "SQL built with format! (Rust)", r#"format!\s*\(\s*"[^"]*\b(SELECT|INSERT|UPDATE|DELETE|select|insert|update|delete)\b"#)
+            .d("format!-built SQL is injectable.", "Use sqlx/diesel bind parameters.", "sqlx::query(\"SELECT * FROM u WHERE id = $1\").bind(id)"),
+        rule("rust-shell", CommandInjection, High, "CWE-78", &[Rust], "Command executed through a shell (Rust)", r#"Command::new\s*\(\s*"(sh|bash|cmd|cmd\.exe|powershell)""#)
+            .d("Passing dynamic strings to `sh -c` enables command injection.", "Run the program directly with .arg() for each argument.", "Command::new(\"git\").arg(\"clone\").arg(&url)"),
+        rule("rust-unsafe", MemorySafety, Low, "CWE-119", &[Rust], "unsafe block", r"\bunsafe\s*\{")
+            .d("unsafe disables Rust's memory-safety guarantees; bugs here cause memory corruption.", "Minimize unsafe, document invariants, and test with Miri.", "// SAFETY: explain why this is sound"),
+
+        // ───────────────────────── C / C++ memory safety ─────────────────────────
+        rule("c-gets", MemorySafety, Critical, "CWE-242", &[C], "gets() (always overflows)", r"\bgets\s*\(")
+            .auto(r"\bgets\s*\(\s*(\w+)\s*\)", "fgets(${1}, sizeof(${1}), stdin)")
+            .d("gets() cannot limit input size; any long line overflows the buffer (classic RCE).", "Use fgets with the buffer size.", "fgets(buf, sizeof(buf), stdin);"),
+        rule("c-unsafe-string", MemorySafety, High, "CWE-120", &[C], "Unbounded string copy (strcpy/strcat/sprintf)", r"\b(strcpy|strcat|sprintf|vsprintf|wcscpy|wcscat)\s*\(")
+            .d("These functions write without bounds checks, causing buffer overflows.", "Use snprintf / strlcpy / std::string.", "snprintf(dst, sizeof(dst), \"%s\", src);"),
+        rule("c-scanf-s", MemorySafety, High, "CWE-120", &[C], "scanf with unbounded %s", r#"\b(scanf|sscanf|fscanf)\s*\([^;]*"[^"]*%s"#)
+            .d("%s without a width overflows the destination buffer.", "Use a field width like %63s.", "scanf(\"%63s\", name);"),
+        rule("c-format-string", MemorySafety, High, "CWE-134", &[C], "Format string vulnerability", r"\b(printf|syslog)\s*\(\s*[a-zA-Z_]\w*\s*\)|\bfprintf\s*\(\s*\w+\s*,\s*[a-zA-Z_]\w*\s*\)")
+            .auto(r"\bprintf\s*\(\s*([a-zA-Z_]\w*)\s*\)", "printf(\"%s\", ${1})")
+            .d("Passing user data as the format string lets attackers read/write memory with %x/%n.", "Always use a literal format string.", "printf(\"%s\", msg);"),
+        rule("c-system", CommandInjection, Medium, "CWE-78", &[C], "system()/popen() call", r"\b(system|popen)\s*\(")
+            .d("system() runs a shell; any user data inside is command injection.", "Use execve-family calls with an argument vector.", "execvp(argv[0], argv);"),
+        rule("c-tmpfile", MemorySafety, Medium, "CWE-377", &[C, Py], "Insecure temporary file creation", r"\b(tmpnam|tempnam|mktemp)\s*\(")
+            .d("Predictable temp names allow symlink attacks / race conditions.", "Use mkstemp() / tempfile.mkstemp().", "int fd = mkstemp(path);"),
+        rule("c-alloca", MemorySafety, Low, "CWE-770", &[C], "alloca() usage", r"\balloca\s*\(")
+            .d("Large or attacker-controlled sizes overflow the stack.", "Use heap allocation with size checks.", "char *p = malloc(n);"),
+
+        // ───────────────────────── Solidity ─────────────────────────
+        rule("sol-tx-origin", SmartContract, High, "SWC-115", &[Solidity], "Authorization via tx.origin", r"tx\.origin")
+            .ex(r"msg\.sender\s*==\s*tx\.origin|tx\.origin\s*==\s*msg\.sender")
+            .auto(r"tx\.origin", "msg.sender")
+            .d("A malicious contract can trick the owner into calling it and pass tx.origin checks (phishing).", "Use msg.sender for authorization.", "require(msg.sender == owner);"),
+        rule("sol-delegatecall", SmartContract, High, "SWC-112", &[Solidity], "delegatecall (verify target is trusted)", r"\.delegatecall\s*\(")
+            .d("delegatecall runs foreign code with your contract's storage; an untrusted target can take over the contract.", "Only delegatecall to fixed, audited addresses.", "// use OpenZeppelin proxies"),
+        rule("sol-selfdestruct", SmartContract, Medium, "SWC-106", &[Solidity], "selfdestruct present", r"\b(selfdestruct|suicide)\s*\(")
+            .d("If access control fails, anyone can destroy the contract.", "Remove selfdestruct or guard it with strict access control.", "// remove selfdestruct"),
+        rule("sol-reentrancy", SmartContract, Medium, "SWC-107", &[Solidity], "Low-level call with value (check reentrancy)", r"\.call\{\s*value\s*:")
+            .ex(r"nonReentrant")
+            .d("External calls before state updates allow reentrancy (The DAO hack).", "Use checks-effects-interactions and ReentrancyGuard.", "function withdraw() external nonReentrant { ... }"),
+        rule("sol-weak-randomness", SmartContract, High, "SWC-120", &[Solidity], "Randomness from block data", r"keccak256\s*\(.*block\.(timestamp|difficulty|prevrandao|number)|block\.(timestamp|prevrandao|difficulty)\s*%")
+            .d("Miners/validators and other contracts can predict or influence block-based randomness.", "Use Chainlink VRF or commit-reveal.", "requestRandomWords(...)"),
+        rule("sol-old-compiler", SmartContract, Medium, "SWC-101", &[Solidity], "Solidity < 0.8 (no overflow checks)", r"pragma\s+solidity\s*[\^>=<~]*\s*0\.[4-7]\.")
+            .d("Before 0.8, arithmetic silently overflows (integer overflow exploits).", "Upgrade to ^0.8.x or use SafeMath.", "pragma solidity ^0.8.24;"),
+        rule("sol-unchecked-call", SmartContract, Medium, "SWC-104", &[Solidity], "Unchecked low-level call return value", r"^\s*[\w.\[\]]+\.(call|send)\s*[({]")
+            .d("Ignoring the return value of call/send hides failed transfers.", "Check the returned bool or use Address.sendValue.", "(bool ok, ) = to.call{value: amt}(\"\"); require(ok);"),
     ]
 }

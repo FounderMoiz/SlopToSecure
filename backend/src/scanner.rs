@@ -37,7 +37,7 @@ pub struct SourceFile {
 pub fn run(scan: Arc<Scan>, job: Job) {
     let started = Instant::now();
     scan.set_status(Status::Running);
-    scan.log("info", "SecureForge scan engine v0.1 starting");
+    scan.log("info", "SecureForge scan engine v0.2 starting");
     scan.log("info", format!("Scan ID: {}", scan.id));
     match pipeline(&scan, job, started) {
         Ok(()) => {}
