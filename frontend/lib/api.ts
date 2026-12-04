@@ -82,25 +82,34 @@ async function asJson<T>(res: Response): Promise<T> {
 export interface Plan {
   id: "free" | "pro" | "team";
   name: string;
-  price_usd: number;
+  price_month: number;
+  price_week: number;
   scans_per_month: number;
-  autofix_zip: boolean;
+  scans_per_week: number;
+  autofix: boolean;
+  verified_fix: boolean;
   json_export: boolean;
+  private_repos: boolean;
+  scan_compare: boolean;
   history_days: number;
 }
+export type Billing = "week" | "month";
 export interface User {
   id: number;
   email: string;
   name: string;
   avatar_url: string | null;
   plan: string;
+  billing: Billing;
   github_linked: boolean;
   created_at: string;
 }
 export interface Me {
   user: User;
   plan: Plan;
+  billing: Billing;
   scans_used: number;
+  scan_limit: number;
 }
 
 const jsonPost = (url: string, body: unknown) =>
@@ -117,7 +126,7 @@ export const authApi = {
   logout: async () => {
     await fetch("/api/auth/logout", { method: "POST" });
   },
-  upgrade: async (plan: string): Promise<{ message: string }> => asJson(await jsonPost("/api/billing/upgrade", { plan })),
+  upgrade: async (plan: string, billing: Billing): Promise<{ message: string }> => asJson(await jsonPost("/api/billing/upgrade", { plan, billing })),
 };
 
 export interface ScanRow {
@@ -148,14 +157,31 @@ export async function uploadZip(file: File): Promise<{ id: string }> {
   return asJson(await fetch(`${API_URL}/api/scans/upload`, { method: "POST", body: fd }));
 }
 
-export async function scanGithub(url: string): Promise<{ id: string }> {
+export async function scanGithub(url: string, token?: string): Promise<{ id: string }> {
   return asJson(
     await fetch(`${API_URL}/api/scans/github`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ url, token: token || undefined }),
     }),
   );
+}
+
+export interface Brief {
+  title: string;
+  severity: Severity;
+  file: string;
+  line: number;
+}
+export interface Compare {
+  previous: { id: string; created_at: string; score: number; grade: string } | null;
+  score_before?: number;
+  score_after?: number;
+  new_issues?: Brief[];
+  fixed?: Brief[];
+}
+export async function compareScan(id: string): Promise<Compare> {
+  return asJson(await fetch(`/api/scans/${id}/compare`, { cache: "no-store" }));
 }
 
 export async function getScan(id: string): Promise<ScanView> {
@@ -174,7 +200,16 @@ function saveBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-export async function downloadFixed(id: string, ids?: string[]): Promise<{ applied: number; skipped: number }> {
+export interface Verification {
+  verified: number;
+  still_present: number;
+  new_issues: number;
+  score_before: number;
+  score_after: number;
+  grade_after: string;
+  remaining_total: number;
+}
+export async function downloadFixed(id: string, ids?: string[]): Promise<{ applied: number; skipped: number; verification: Verification | null }> {
   const res = await fetch(`${API_URL}/api/scans/${id}/fix`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -182,7 +217,11 @@ export async function downloadFixed(id: string, ids?: string[]): Promise<{ appli
   });
   if (!res.ok) throw new ApiError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Fix failed", res.status);
   saveBlob(await res.blob(), `fixed-project-${id.slice(0, 8)}.zip`);
-  return { applied: Number(res.headers.get("x-fixes-applied") ?? 0), skipped: Number(res.headers.get("x-fixes-skipped") ?? 0) };
+  let verification: Verification | null = null;
+  try {
+    verification = JSON.parse(res.headers.get("x-fix-verification") ?? "null");
+  } catch {}
+  return { applied: Number(res.headers.get("x-fixes-applied") ?? 0), skipped: Number(res.headers.get("x-fixes-skipped") ?? 0), verification };
 }
 
 export async function downloadReport(id: string, format: "html" | "json") {

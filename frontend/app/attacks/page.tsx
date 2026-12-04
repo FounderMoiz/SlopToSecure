@@ -16,7 +16,7 @@ export default function AttacksPage() {
           <h1 className="mt-3 text-4xl font-bold tracking-tight text-white sm:text-5xl">Learn how apps get hacked</h1>
           <p className="mt-4 text-lg text-slate-400">
             {ATTACKS.length} attacks across {GROUPS.length} categories, mapped to OWASP Top 10, CWE Top 25, OWASP API & LLM Top 10 and the SWC registry. Each
-            one shows how it works, the damage it does, vulnerable vs. secure code, and whether SecureForge detects it automatically.
+            one shows how it works, the damage it does, vulnerable vs. secure code, and whether SlopToSecure detects it automatically.
           </p>
         </div>
         <AttackBrowser />

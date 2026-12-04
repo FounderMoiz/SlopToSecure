@@ -27,7 +27,7 @@ export default async function AttackPage({ params }: { params: Promise<{ slug: s
         <div className="mt-6 flex flex-wrap items-center gap-2">
           <span className="text-sm text-slate-500">{a.group}</span>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold uppercase ring-1 ${SEV_CLS[a.severity]}`}>{a.severity}</span>
-          <span className={`text-xs font-medium ${dc}`}>● {dl} by SecureForge</span>
+          <span className={`text-xs font-medium ${dc}`}>● {dl} by SlopToSecure</span>
         </div>
         <h1 className="mt-3 text-4xl font-bold tracking-tight text-white">{a.name}</h1>
         <p className="mt-3 text-xl text-slate-300">{a.summary}</p>

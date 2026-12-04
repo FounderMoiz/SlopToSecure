@@ -17,7 +17,8 @@ use std::time::{Duration, Instant};
 
 static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| hash_password("timing-equalizer-password"));
 
-pub const SESSION_COOKIE: &str = "sf_session";
+pub const SESSION_COOKIE: &str = "sts_session";
+const OAUTH_COOKIE: &str = "sts_oauth_state";
 const SESSION_TTL: i64 = 30 * 24 * 3600;
 
 pub type ApiError = (StatusCode, Json<serde_json::Value>);
@@ -30,31 +31,61 @@ pub fn err(code: StatusCode, msg: impl Into<String>) -> ApiError {
 pub struct Plan {
     pub id: &'static str,
     pub name: &'static str,
-    pub price_usd: u32,
+    pub price_month: u32,
+    pub price_week: u32,
+    /// Scan quota per calendar month (monthly billing) or per ISO week (weekly billing).
     pub scans_per_month: i64,
-    pub autofix_zip: bool,
+    pub scans_per_week: i64,
+    /// Rule-based fixes are shown and applied (fixed lines, one-click fixed ZIP).
+    pub autofix: bool,
+    /// Every applied fix is proven by a full re-scan of the patched project.
+    pub verified_fix: bool,
     pub json_export: bool,
+    /// Scan private GitHub repositories with a read-only access token.
+    pub private_repos: bool,
+    /// Compare a scan with the previous scan of the same project (new vs. fixed issues).
+    pub scan_compare: bool,
     pub history_days: u32,
 }
 
 pub const PLANS: &[Plan] = &[
-    Plan { id: "free", name: "Free", price_usd: 0, scans_per_month: 5, autofix_zip: false, json_export: false, history_days: 7 },
-    Plan { id: "pro", name: "Pro", price_usd: 19, scans_per_month: 200, autofix_zip: true, json_export: true, history_days: 365 },
-    Plan { id: "team", name: "Team", price_usd: 79, scans_per_month: 1000, autofix_zip: true, json_export: true, history_days: 365 },
+    Plan { id: "free", name: "Free", price_month: 0, price_week: 0, scans_per_month: 5, scans_per_week: 5, autofix: false, verified_fix: false, json_export: false, private_repos: false, scan_compare: false, history_days: 7 },
+    Plan { id: "pro", name: "Pro", price_month: 19, price_week: 6, scans_per_month: 150, scans_per_week: 40, autofix: true, verified_fix: true, json_export: true, private_repos: false, scan_compare: false, history_days: 365 },
+    Plan { id: "team", name: "Team", price_month: 59, price_week: 18, scans_per_month: 600, scans_per_week: 150, autofix: true, verified_fix: true, json_export: true, private_repos: true, scan_compare: true, history_days: 365 },
 ];
 
 pub fn plan_of(user: &User) -> Plan {
     *PLANS.iter().find(|p| p.id == user.plan).unwrap_or(&PLANS[0])
 }
 
-fn month_start_ts() -> i64 {
-    use chrono::Datelike;
-    let n = chrono::Utc::now();
-    chrono::NaiveDate::from_ymd_opt(n.year(), n.month(), 1).unwrap().and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp()
+/// Free accounts are always counted per month; paid accounts per their billing period.
+pub fn billing_of(user: &User) -> &'static str {
+    if user.plan != "free" && user.billing == "week" {
+        "week"
+    } else {
+        "month"
+    }
 }
 
+fn period_start_ts(period: &str) -> i64 {
+    use chrono::Datelike;
+    let n = chrono::Utc::now();
+    let day = if period == "week" {
+        n.date_naive() - chrono::Duration::days(n.weekday().num_days_from_monday() as i64)
+    } else {
+        chrono::NaiveDate::from_ymd_opt(n.year(), n.month(), 1).unwrap()
+    };
+    day.and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp()
+}
+
+pub fn scan_limit(user: &User) -> i64 {
+    let p = plan_of(user);
+    if billing_of(user) == "week" { p.scans_per_week } else { p.scans_per_month }
+}
+
+/// Counts every scan started this period, including deleted ones, so deleting history never refunds quota.
 pub fn scans_used(state: &Shared, user: &User) -> i64 {
-    state.db.scans_since(user.id, month_start_ts())
+    state.db.scans_since(user.id, period_start_ts(billing_of(user)))
 }
 
 // ───────────────────────── Helpers ─────────────────────────
@@ -142,7 +173,9 @@ fn initial_plan(state: &Shared, email: &str) -> &'static str {
 pub struct Me {
     pub user: User,
     pub plan: Plan,
+    pub billing: &'static str,
     pub scans_used: i64,
+    pub scan_limit: i64,
 }
 
 pub fn me_of(state: &Shared, user: User) -> Me {
@@ -152,7 +185,7 @@ pub fn me_of(state: &Shared, user: User) -> Me {
         state.db.set_plan(user.id, "team");
         user.plan = "team".into();
     }
-    Me { plan: plan_of(&user), scans_used: scans_used(state, &user), user }
+    Me { plan: plan_of(&user), billing: billing_of(&user), scans_used: scans_used(state, &user), scan_limit: scan_limit(&user), user }
 }
 
 // ───────────────────────── Handlers ─────────────────────────
@@ -242,14 +275,20 @@ pub async fn config(State(state): State<Shared>) -> Json<serde_json::Value> {
 #[derive(Deserialize)]
 pub struct UpgradeReq {
     plan: String,
+    billing: Option<String>,
 }
 
 pub async fn upgrade(State(state): State<Shared>, headers: HeaderMap, Json(req): Json<UpgradeReq>) -> Result<Json<serde_json::Value>, ApiError> {
     let user = require_user(&state, &headers)?;
-    if !PLANS.iter().any(|p| p.id == req.plan && p.price_usd > 0) {
+    if !PLANS.iter().any(|p| p.id == req.plan && p.price_month > 0) {
         return Err(err(StatusCode::BAD_REQUEST, "Unknown plan"));
     }
-    state.db.request_upgrade(user.id, &req.plan);
+    let billing = match req.billing.as_deref() {
+        Some("week") => "week",
+        None | Some("month") => "month",
+        Some(_) => return Err(err(StatusCode::BAD_REQUEST, "Billing must be week or month")),
+    };
+    state.db.request_upgrade(user.id, &req.plan, billing);
     Ok(Json(json!({ "ok": true, "message": "You're on the list. We'll email you as soon as paid plans open." })))
 }
 
@@ -264,7 +303,7 @@ pub async fn github_start(State(state): State<Shared>) -> Result<Response, ApiEr
         enc(&redirect),
         st
     );
-    Ok(([(header::SET_COOKIE, set_cookie(&state, "sf_oauth_state", &st, 600))], Redirect::to(&url)).into_response())
+    Ok(([(header::SET_COOKIE, set_cookie(&state, OAUTH_COOKIE, &st, 600))], Redirect::to(&url)).into_response())
 }
 
 fn enc(s: &str) -> String {
@@ -303,12 +342,12 @@ struct GhEmail {
 pub async fn github_callback(State(state): State<Shared>, headers: HeaderMap, Query(q): Query<CallbackQ>) -> Response {
     let fail = |msg: &str| Redirect::to(&format!("/login?error={}", enc(msg))).into_response();
     let Some(gh) = state.cfg.github.clone() else { return fail("GitHub login is not configured") };
-    let expected = cookie_value(&headers, "sf_oauth_state");
+    let expected = cookie_value(&headers, OAUTH_COOKIE);
     let (Some(code), Some(st)) = (q.code, q.state) else { return fail("GitHub login was cancelled") };
     if expected.as_deref() != Some(st.as_str()) {
         return fail("Login session expired, please try again");
     }
-    let client = reqwest::Client::builder().user_agent("SecureForge").timeout(Duration::from_secs(15)).build().unwrap();
+    let client = reqwest::Client::builder().user_agent("SlopToSecure").timeout(Duration::from_secs(15)).build().unwrap();
     let token: Option<String> = async {
         client
             .post("https://github.com/login/oauth/access_token")
@@ -348,7 +387,7 @@ pub async fn github_callback(State(state): State<Shared>, headers: HeaderMap, Qu
         return fail("Your GitHub account has no verified email");
     };
     let session = start_session(&state, user_id);
-    let clear_state = set_cookie(&state, "sf_oauth_state", "", 0);
+    let clear_state = set_cookie(&state, OAUTH_COOKIE, "", 0);
     let mut resp = Redirect::to("/dashboard").into_response();
     resp.headers_mut().append(header::SET_COOKIE, session.parse().unwrap());
     resp.headers_mut().append(header::SET_COOKIE, clear_state.parse().unwrap());

@@ -128,7 +128,7 @@ pub fn html(v: &ScanView) -> String {
         let loc = if f.line > 0 { format!("{}:{}", f.file, f.line) } else { f.file.clone() };
         let fix = match &f.fixed_line {
             Some(fl) => format!(
-                "<div class=lbl>Auto-fix</div><pre class=diff><span class=del>- {}</span>\n<span class=add>+ {}</span></pre>",
+                "<!--fix--><div class=lbl>Auto-fix</div><pre class=diff><span class=del>- {}</span>\n<span class=add>+ {}</span></pre><!--/fix-->",
                 esc(f.snippet.trim()),
                 esc(fl.trim())
             ),
@@ -166,7 +166,7 @@ table{{width:100%;border-collapse:collapse}} td{{padding:6px 8px;border-bottom:1
 .meta{{color:#667085;font-size:12px;margin:4px 0 8px}} pre{{background:#f9fafb;border:1px solid #eaecf0;border-radius:8px;padding:10px;overflow:auto;font-size:12px;white-space:pre-wrap}}
 .lbl{{font-size:11px;font-weight:700;text-transform:uppercase;color:#475467;margin-top:8px}} .del{{color:#b42318}} .add{{color:#067647}}
 </style></head><body>
-<div class=muted>SecureForge · Automated Security Assessment</div>
+<div class=muted>SlopToSecure · Automated Security Assessment</div>
 <h1>Security Report</h1>
 <p class=muted>Source: {src}<br>Scan ID: {id} · {date}</p>
 <div class=grid>
@@ -200,4 +200,33 @@ table{{width:100%;border-collapse:collapse}} td{{padding:6px 8px;border-bottom:1
         pk = v.stats.packages_checked,
         total = v.counts.total,
     )
+}
+
+/// Removes auto-fix diffs from a stored HTML report (plans without auto-fix).
+pub fn strip_fixes(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(a) = rest.find("<!--fix-->") {
+        out.push_str(&rest[..a]);
+        match rest[a..].find("<!--/fix-->") {
+            Some(b) => rest = &rest[a + b + "<!--/fix-->".len()..],
+            None => {
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Removes fixed code from a scan view (plans without auto-fix). Findings stay marked auto_fixable
+/// so the UI can show that a fix exists.
+pub fn redact_fixes(v: &mut serde_json::Value) {
+    if let Some(list) = v.get_mut("findings").and_then(|f| f.as_array_mut()) {
+        for f in list {
+            if let Some(o) = f.as_object_mut() {
+                o.insert("fixed_line".into(), serde_json::Value::Null);
+            }
+        }
+    }
 }

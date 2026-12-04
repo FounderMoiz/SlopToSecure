@@ -1301,29 +1301,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
-name = "secureforge-backend"
-version = "0.2.0"
-dependencies = [
- "argon2",
- "axum",
- "chrono",
- "futures",
- "hex",
- "rand 0.8.8",
- "regex",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tokio-stream",
- "uuid",
- "walkdir",
- "zip",
-]
-
-[[package]]
 name = "serde"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1433,6 +1410,29 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "sloptosecure-backend"
+version = "0.3.0"
+dependencies = [
+ "argon2",
+ "axum",
+ "chrono",
+ "futures",
+ "hex",
+ "rand 0.8.8",
+ "regex",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-stream",
+ "uuid",
+ "walkdir",
+ "zip",
+]
 
 [[package]]
 name = "smallvec"

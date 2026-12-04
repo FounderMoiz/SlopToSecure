@@ -3,12 +3,12 @@ import Logo from "./Logo";
 
 export default function Footer() {
   return (
-    <footer className="border-t border-white/5 bg-[#05070b]">
-      <div className="mx-auto grid max-w-7xl gap-8 px-5 py-12 md:grid-cols-4">
-        <div className="md:col-span-2">
+    <footer className="border-t border-white/[0.06] bg-[#05070b]">
+      <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 md:grid-cols-[2fr_1fr_1fr_1fr]">
+        <div>
           <Logo />
-          <p className="mt-3 max-w-sm text-sm text-slate-500">
-            Security testing for apps built with AI. Find leaked keys, injection bugs and open databases before attackers do.
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-500">
+            Your AI writes the code. We attack it, fix it, and prove the fix worked before you ship.
           </p>
         </div>
         <div className="text-sm">
@@ -20,15 +20,25 @@ export default function Footer() {
           </div>
         </div>
         <div className="text-sm">
+          <div className="mb-3 font-medium text-slate-300">Learn</div>
+          <div className="space-y-2 text-slate-500">
+            <Link href="/attacks/prompt-injection" className="block hover:text-slate-300">Prompt injection</Link>
+            <Link href="/attacks/supabase-rls" className="block hover:text-slate-300">Supabase RLS</Link>
+            <Link href="/attacks/hardcoded-secrets" className="block hover:text-slate-300">Leaked API keys</Link>
+          </div>
+        </div>
+        <div className="text-sm">
           <div className="mb-3 font-medium text-slate-300">Trust</div>
           <div className="space-y-2 text-slate-500">
             <p>Your code is never executed.</p>
-            <p>Project files are deleted after 24 hours.</p>
-            <a href="https://github.com/FounderMoiz/SlopToSecure" className="block hover:text-slate-300">GitHub</a>
+            <p>Project files deleted after 24h.</p>
+            <a href="https://github.com/FounderMoiz/SlopToSecure" className="block hover:text-slate-300">
+              Open source on GitHub
+            </a>
           </div>
         </div>
       </div>
-      <div className="border-t border-white/5 py-5 text-center text-xs text-slate-600">© {new Date().getFullYear()} SecureForge</div>
+      <div className="border-t border-white/5 py-5 text-center text-xs text-slate-600">© {new Date().getFullYear()} SlopToSecure</div>
     </footer>
   );
 }

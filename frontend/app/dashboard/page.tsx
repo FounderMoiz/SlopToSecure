@@ -28,7 +28,7 @@ export default function Dashboard() {
   if (!me) return <div className="grid min-h-[60vh] place-items-center text-slate-500">Loading…</div>;
 
   const used = me.scans_used;
-  const limit = me.plan.scans_per_month;
+  const limit = me.scan_limit;
   const pct = Math.min(100, Math.round((used / limit) * 100));
   const done = (scans ?? []).filter((s) => s.status === "completed");
   const latest = done[0];
@@ -41,8 +41,8 @@ export default function Dashboard() {
           <p className="text-slate-400">Scan a project, then fix what we find.</p>
         </div>
         {me.plan.id === "free" && (
-          <Link href="/pricing" className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-2 text-sm font-medium text-emerald-200 hover:bg-emerald-400/20">
-            Upgrade for one-click fixes →
+          <Link href="/pricing" className="btn btn-primary">
+            Unlock verified auto-fix →
           </Link>
         )}
       </div>
@@ -50,9 +50,9 @@ export default function Dashboard() {
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <ScanLauncher onStarted={refresh} />
         <div className="grid gap-4">
-          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+          <div className="card p-5">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-400">Scans this month</span>
+              <span className="text-slate-400">Scans this {me.billing}</span>
               <span className="rounded bg-white/10 px-2 py-0.5 text-xs font-bold uppercase text-emerald-300">{me.plan.name} plan</span>
             </div>
             <div className="mt-2 text-3xl font-bold text-white">
@@ -64,14 +64,14 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+            <div className="card p-5">
               <div className="text-sm text-slate-400">Latest score</div>
               <div className={`mt-1 text-3xl font-bold ${latest ? gradeColor(latest.grade) : "text-slate-600"}`}>
                 {latest ? `${latest.score}` : "—"}
                 {latest && <span className="ml-2 text-base">grade {latest.grade}</span>}
               </div>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+            <div className="card p-5">
               <div className="text-sm text-slate-400">Open critical</div>
               <div className="mt-1 text-3xl font-bold text-red-400">{latest ? latest.critical : "—"}</div>
             </div>

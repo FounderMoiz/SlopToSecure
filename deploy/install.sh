@@ -4,7 +4,7 @@
 #   sudo bash install.sh
 set -euo pipefail
 REPO="${REPO:-https://github.com/FounderMoiz/SlopToSecure.git}"
-DIR=/opt/secureforge
+DIR=/opt/sloptosecure
 
 if ! command -v docker >/dev/null; then
   echo "==> Installing Docker"

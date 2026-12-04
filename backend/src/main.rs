@@ -46,7 +46,14 @@ async fn main() {
     let work_root = data_dir.join("scans");
     let _ = std::fs::remove_dir_all(&work_root);
     std::fs::create_dir_all(&work_root).expect("create work dir");
-    let db = db::Db::open(&data_dir.join("secureforge.db")).expect("open database");
+    // One-time rename of the pre-rebrand database file.
+    let db_path = data_dir.join("sloptosecure.db");
+    if !db_path.exists() && data_dir.join("secureforge.db").exists() {
+        for ext in ["", "-wal", "-shm"] {
+            let _ = std::fs::rename(data_dir.join(format!("secureforge.db{ext}")), data_dir.join(format!("sloptosecure.db{ext}")));
+        }
+    }
+    let db = db::Db::open(&db_path).expect("open database");
 
     let public_url = env("PUBLIC_URL").unwrap_or_else(|| "http://localhost:3000".into()).trim_end_matches('/').to_string();
     let cfg = Config {
@@ -99,12 +106,13 @@ async fn main() {
         .route("/api/scans/{id}/events", get(events))
         .route("/api/scans/{id}/report", get(get_report))
         .route("/api/scans/{id}/fix", post(fix))
+        .route("/api/scans/{id}/compare", get(compare))
         .layer(DefaultBodyLimit::max(MAX_UPLOAD))
         .with_state(state);
 
     let addr = env("BIND_ADDR").unwrap_or_else(|| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&addr).await.expect("bind");
-    println!("SecureForge API listening on http://{addr}  ({} signatures loaded)", rules::RULES.len() + deps::advisory_count());
+    println!("SlopToSecure API listening on http://{addr}  ({} signatures loaded)", rules::RULES.len() + deps::advisory_count());
     axum::serve(listener, app).await.unwrap();
 }
 
@@ -124,12 +132,11 @@ async fn modules() -> Json<serde_json::Value> {
 
 fn new_scan(state: &Shared, user: &db::User, source: String) -> Result<Arc<Scan>, ApiError> {
     let plan = auth::plan_of(user);
-    let used = auth::scans_used(state, user);
-    if used >= plan.scans_per_month {
-        return Err(err(
-            StatusCode::PAYMENT_REQUIRED,
-            format!("You've used all {} scans included in the {} plan this month. Upgrade to keep scanning.", plan.scans_per_month, plan.name),
-        ));
+    let limit = auth::scan_limit(user);
+    if auth::scans_used(state, user) >= limit {
+        let period = auth::billing_of(user);
+        let next = if plan.id == "free" { "Upgrade to keep scanning." } else { "Your quota resets at the start of the next period." };
+        return Err(err(StatusCode::PAYMENT_REQUIRED, format!("You've used all {limit} scans in the {} plan this {period}. {next}", plan.name)));
     }
     {
         let map = state.scans.read().unwrap();
@@ -208,6 +215,8 @@ async fn upload(State(state): State<Shared>, headers: HeaderMap, mut mp: Multipa
 #[derive(Deserialize)]
 struct GithubReq {
     url: String,
+    /// Optional read-only token for private repositories (Team plan). Used for the clone only, never stored.
+    token: Option<String>,
 }
 
 async fn github(State(state): State<Shared>, headers: HeaderMap, Json(req): Json<GithubReq>) -> Result<Json<serde_json::Value>, ApiError> {
@@ -216,14 +225,24 @@ async fn github(State(state): State<Shared>, headers: HeaderMap, Json(req): Json
     if !GITHUB_RE.is_match(&url) {
         return Err(err(StatusCode::BAD_REQUEST, "Enter a public GitHub repository URL like https://github.com/owner/repo"));
     }
+    let token = req.token.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    if let Some(t) = &token {
+        if !auth::plan_of(&user).private_repos {
+            return Err(err(StatusCode::PAYMENT_REQUIRED, "Private repository scanning is a Team plan feature"));
+        }
+        if t.len() < 20 || t.len() > 255 || !t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err(err(StatusCode::BAD_REQUEST, "That doesn't look like a GitHub access token"));
+        }
+    }
     let scan = new_scan(&state, &user, format!("GitHub: {url}"))?;
-    start(state.clone(), scan.clone(), scanner::Job::Git(url));
+    start(state.clone(), scan.clone(), scanner::Job::Git { url, token });
     Ok(Json(json!({ "id": scan.id })))
 }
 
 async fn list_scans(State(state): State<Shared>, headers: HeaderMap) -> Result<Json<serde_json::Value>, ApiError> {
     let user = require_user(&state, &headers)?;
-    Ok(Json(json!({ "scans": state.db.list_scans(user.id, 100) })))
+    let since = db::now_ts() - auth::plan_of(&user).history_days as i64 * 86_400;
+    Ok(Json(json!({ "scans": state.db.list_scans(user.id, since, 100) })))
 }
 
 /// Ownership check: returns the in-memory scan if it is still loaded.
@@ -238,14 +257,19 @@ fn authorize(state: &Shared, user: &db::User, id: &str) -> Result<Option<Arc<Sca
 
 async fn get_scan(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> Result<Response, ApiError> {
     let user = require_user(&state, &headers)?;
-    if let Some(scan) = authorize(&state, &user, &id)? {
-        let snap = scan.snapshot();
-        return Ok(Json(report::view(&scan, snap)).into_response());
+    let mut v: serde_json::Value = match authorize(&state, &user, &id)? {
+        Some(scan) => serde_json::to_value(report::view(&scan, scan.snapshot())).unwrap_or_default(),
+        None => state
+            .db
+            .scan_json(&id)
+            .and_then(|(v, _)| v)
+            .and_then(|v| serde_json::from_str(&v).ok())
+            .ok_or_else(|| err(StatusCode::GONE, "This scan was interrupted by a server restart. Please run it again."))?,
+    };
+    if !auth::plan_of(&user).autofix {
+        report::redact_fixes(&mut v);
     }
-    match state.db.scan_json(&id).and_then(|(v, _)| v) {
-        Some(v) => Ok(([(header::CONTENT_TYPE, "application/json")], v).into_response()),
-        None => Err(err(StatusCode::GONE, "This scan was interrupted by a server restart. Please run it again.")),
-    }
+    Ok(Json(v).into_response())
 }
 
 async fn delete_scan(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> Result<Json<serde_json::Value>, ApiError> {
@@ -298,6 +322,7 @@ async fn get_report(State(state): State<Shared>, headers: HeaderMap, Path(id): P
         return Err(err(StatusCode::PAYMENT_REQUIRED, "JSON export is available on the Pro plan"));
     }
     let body = if json_fmt { state.db.scan_json(&id).and_then(|(v, _)| v) } else { state.db.scan_report_html(&id) };
+    let body = if !json_fmt && !plan.autofix { body.map(|h| report::strip_fixes(&h)) } else { body };
     let body = body.filter(|b| !b.is_empty()).ok_or_else(|| err(StatusCode::CONFLICT, "Scan is not finished yet"))?;
     let (ctype, ext) = if json_fmt { ("application/json", "json") } else { ("text/html; charset=utf-8", "html") };
     Ok((
@@ -317,8 +342,8 @@ struct FixReq {
 
 async fn fix(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, body: Option<Json<FixReq>>) -> Result<Response, ApiError> {
     let user = require_user(&state, &headers)?;
-    if !auth::plan_of(&user).autofix_zip {
-        return Err(err(StatusCode::PAYMENT_REQUIRED, "One-click fixed project download is a Pro feature. You can still copy each fix manually."));
+    if !auth::plan_of(&user).autofix {
+        return Err(err(StatusCode::PAYMENT_REQUIRED, "Auto-fix is available on the Pro and Team plans"));
     }
     let scan = authorize(&state, &user, &id)?.ok_or_else(|| err(StatusCode::GONE, "Project files are kept for 24 hours. Run the scan again to download fixes."))?;
     let snap = scan.snapshot();
@@ -331,13 +356,72 @@ async fn fix(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<Str
         .await
         .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
-    scan.log("ok", format!("Auto-fix: applied {} fix(es), {} skipped → fixed project packaged", result.applied, result.skipped));
+    let v = &result.verification;
+    scan.log("ok", format!("Auto-fix: applied {} fix(es), {} skipped", result.applied, result.skipped));
+    scan.log(
+        if v.still_present + v.new_issues == 0 { "ok" } else { "warn" },
+        format!(
+            "Fix verification (full re-scan): {} verified, {} still detected, {} new issue(s) · score {} → {} ({})",
+            v.verified, v.still_present, v.new_issues, v.score_before, v.score_after, v.grade_after
+        ),
+    );
     let short = scan.id.to_string()[..8].to_string();
     Ok(Response::builder()
+        .header("x-fix-verification", serde_json::to_string(v).unwrap_or_default())
         .header(header::CONTENT_TYPE, "application/zip")
         .header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"fixed-project-{short}.zip\""))
         .header("x-fixes-applied", result.applied.to_string())
         .header("x-fixes-skipped", result.skipped.to_string())
         .body(Body::from(result.zip))
         .unwrap())
+}
+
+fn fingerprint(f: &serde_json::Value) -> (String, String, String) {
+    let g = |k: &str| f.get(k).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    (g("rule_id"), g("file"), g("snippet"))
+}
+
+fn at_line(f: &serde_json::Value) -> (String, String, u64) {
+    let g = |k: &str| f.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    (g("rule_id"), g("file"), f.get("line").and_then(|v| v.as_u64()).unwrap_or(0))
+}
+
+fn brief(f: &serde_json::Value) -> serde_json::Value {
+    json!({ "title": f["title"], "severity": f["severity"], "file": f["file"], "line": f["line"] })
+}
+
+/// Team plan: what changed since the previous scan of the same project.
+async fn compare(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> Result<Json<serde_json::Value>, ApiError> {
+    let user = require_user(&state, &headers)?;
+    if !auth::plan_of(&user).scan_compare {
+        return Err(err(StatusCode::PAYMENT_REQUIRED, "Scan comparison is a Team plan feature"));
+    }
+    authorize(&state, &user, &id)?;
+    let current: serde_json::Value = state
+        .db
+        .scan_json(&id)
+        .and_then(|(v, _)| v)
+        .and_then(|v| serde_json::from_str(&v).ok())
+        .ok_or_else(|| err(StatusCode::CONFLICT, "Scan is not finished yet"))?;
+    let Some((prev_id, prev_at, prev_json)) = state.db.previous_scan(user.id, &id) else {
+        return Ok(Json(json!({ "previous": null })));
+    };
+    let prev: serde_json::Value = serde_json::from_str(&prev_json).unwrap_or_default();
+    let list = |v: &serde_json::Value| v["findings"].as_array().cloned().unwrap_or_default();
+    let (cur_f, prev_f) = (list(&current), list(&prev));
+    // Same issue = same rule in the same file with the same code, or (if the line was edited) at the same line.
+    let keys = |l: &[serde_json::Value]| -> (HashSet<(String, String, String)>, HashSet<(String, String, u64)>) {
+        (l.iter().map(fingerprint).collect(), l.iter().map(at_line).collect())
+    };
+    let (prev_code, prev_line) = keys(&prev_f);
+    let (cur_code, cur_line) = keys(&cur_f);
+    let new_issues: Vec<_> = cur_f.iter().filter(|f| !prev_code.contains(&fingerprint(f)) && !prev_line.contains(&at_line(f))).map(brief).collect();
+    let fixed: Vec<_> = prev_f.iter().filter(|f| !cur_code.contains(&fingerprint(f)) && !cur_line.contains(&at_line(f))).map(brief).collect();
+    Ok(Json(json!({
+        "previous": { "id": prev_id, "created_at": prev_at, "score": prev["score"], "grade": prev["grade"] },
+        "score_before": prev["score"],
+        "score_after": current["score"],
+        "new_issues": new_issues,
+        "fixed": fixed,
+    })))
 }

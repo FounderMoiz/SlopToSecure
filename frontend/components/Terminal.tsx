@@ -73,7 +73,7 @@ export default function Terminal({ scanId, onDone }: { scanId: string; onDone: (
             <span className="h-3 w-3 rounded-full bg-amber-400/80" />
             <span className="h-3 w-3 rounded-full bg-emerald-500/80" />
           </div>
-          <span className="font-mono text-slate-300">secureforge@scanner:~$ attack --all</span>
+          <span className="font-mono text-slate-300">sloptosecure@scanner:~$ attack --all</span>
           {live ? (
             <span className="flex items-center gap-1.5 rounded bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> LIVE

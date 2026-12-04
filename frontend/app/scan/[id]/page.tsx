@@ -5,7 +5,19 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import Terminal from "@/components/Terminal";
 import FindingCard from "@/components/FindingCard";
-import { ApiError, downloadFixed, downloadReport, getScan, SEV_ORDER, SEV_STYLE, type ScanView, type Severity } from "@/lib/api";
+import {
+  ApiError,
+  compareScan,
+  downloadFixed,
+  downloadReport,
+  getScan,
+  SEV_ORDER,
+  SEV_STYLE,
+  type Compare,
+  type ScanView,
+  type Severity,
+  type Verification,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 
@@ -42,8 +54,11 @@ export default function ScanPage() {
   const { id } = useParams<{ id: string }>();
   const { me, loading: authLoading, refresh } = useAuth();
   const router = useRouter();
-  const canZip = !!me?.plan.autofix_zip;
+  const canFix = !!me?.plan.autofix;
   const canJson = !!me?.plan.json_export;
+  const canCompare = !!me?.plan.scan_compare;
+  const [verif, setVerif] = useState<Verification | null>(null);
+  const [cmp, setCmp] = useState<Compare | null>(null);
   const [scan, setScan] = useState<ScanView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sevFilter, setSevFilter] = useState<Set<Severity>>(new Set());
@@ -108,7 +123,8 @@ export default function ScanPage() {
     try {
       if (kind === "fix") {
         const r = await downloadFixed(id, [...selected]);
-        setNotice(`Fixed project downloaded: ${r.applied} fix(es) applied${r.skipped ? `, ${r.skipped} skipped (re-scan to fix them)` : ""}. See SECURITY_FIXES.md inside the ZIP.`);
+        setVerif(r.verification);
+        setNotice(`Fixed project downloaded: ${r.applied} fix(es) applied${r.skipped ? `, ${r.skipped} skipped (scan the fixed project again to apply them)` : ""}. See SECURITY_FIXES.md inside the ZIP.`);
       } else {
         await downloadReport(id, kind);
       }
@@ -121,6 +137,10 @@ export default function ScanPage() {
 
   const done = scan?.status === "completed";
   const failed = scan?.status === "failed";
+
+  useEffect(() => {
+    if (done && canCompare) compareScan(id).then(setCmp).catch(() => setCmp(null));
+  }, [done, canCompare, id]);
 
   return (
     <main className="mx-auto max-w-7xl px-5 pb-[340px] pt-8">
@@ -144,22 +164,16 @@ export default function ScanPage() {
             </div>
             {done && (
               <div className="flex flex-wrap gap-2">
-                {canZip ? (
-                  <button
-                    onClick={() => act("fix")}
-                    disabled={!!busy || selected.size === 0}
-                    className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
-                  >
-                    {busy === "fix" ? "Applying fixes…" : `Apply ${selected.size} fix${selected.size === 1 ? "" : "es"} & download`}
+                {canFix ? (
+                  scan.counts.auto_fixable > 0 && <button onClick={() => act("fix")} disabled={!!busy || selected.size === 0} className="btn btn-primary !py-2 text-sm">
+                    {busy === "fix" ? "Fixing & re-scanning…" : `Apply ${selected.size} fix${selected.size === 1 ? "" : "es"} & verify`}
                   </button>
                 ) : (
-                  <Link
-                    href="/pricing"
-                    title="One-click fixed project download is a Pro feature"
-                    className="rounded-lg border border-emerald-400/40 bg-emerald-400/10 px-4 py-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-400/20"
-                  >
-                    🔒 Download {scan.counts.auto_fixable} fixes (Pro)
-                  </Link>
+                  scan.counts.auto_fixable > 0 && (
+                    <Link href="/pricing" title="Verified auto-fix is a Pro feature" className="btn btn-ghost !py-2 text-sm">
+                      🔒 Auto-fix {scan.counts.auto_fixable} bugs
+                    </Link>
+                  )
                 )}
                 <button
                   onClick={() => act("html")}
@@ -180,10 +194,79 @@ export default function ScanPage() {
             )}
           </div>
           {notice && <div className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-200">{notice}</div>}
+          {verif && (
+            <div className="panel mt-4 grid gap-4 p-5 sm:grid-cols-[auto_1fr] sm:items-center">
+              <div className="flex items-center gap-4">
+                <div className="text-center">
+                  <div className="text-3xl font-bold text-rose-400">{verif.score_before}</div>
+                  <div className="text-[11px] text-slate-500">before</div>
+                </div>
+                <span className="text-slate-500">→</span>
+                <div className="text-center">
+                  <div className="text-3xl font-bold text-emerald-400">{verif.score_after}</div>
+                  <div className="text-[11px] text-slate-500">after · {verif.grade_after}</div>
+                </div>
+              </div>
+              <div>
+                <div className="font-semibold text-white">Fix verification · full re-scan of the patched project</div>
+                <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                  <span className="text-emerald-300">✓ {verif.verified} verified fixed</span>
+                  <span className={verif.still_present ? "text-amber-300" : "text-slate-400"}>{verif.still_present} still detected</span>
+                  <span className={verif.new_issues ? "text-rose-300" : "text-slate-400"}>{verif.new_issues} new issue(s)</span>
+                  <span className="text-slate-400">{verif.remaining_total} remaining need manual work</span>
+                </div>
+              </div>
+            </div>
+          )}
+          {cmp?.previous && (
+            <div className="panel mt-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-semibold text-white">
+                  Regression Radar <span className="ml-1 text-xs font-normal text-slate-500">vs. scan of {new Date(cmp.previous.created_at).toLocaleString()}</span>
+                </div>
+                <div className="font-mono text-sm text-slate-300">
+                  score {cmp.score_before} → <b className={(cmp.score_after ?? 0) >= (cmp.score_before ?? 0) ? "text-emerald-300" : "text-rose-300"}>{cmp.score_after}</b>
+                </div>
+              </div>
+              <div className="mt-3 grid gap-4 md:grid-cols-2">
+                {(
+                  [
+                    ["New since last scan", cmp.new_issues ?? [], "text-rose-300"],
+                    ["Fixed since last scan", cmp.fixed ?? [], "text-emerald-300"],
+                  ] as const
+                ).map(([title, list, c]) => (
+                  <div key={title}>
+                    <div className={`text-sm font-medium ${c}`}>
+                      {title} ({list.length})
+                    </div>
+                    <ul className="mt-1.5 max-h-40 space-y-1 overflow-y-auto text-xs text-slate-400 scrollbar-thin">
+                      {list.length === 0 && <li className="text-slate-600">None</li>}
+                      {list.map((b, i) => (
+                        <li key={i} className="truncate">
+                          <span className={SEV_STYLE[b.severity].text}>{b.severity}</span> · {b.title} · <span className="font-mono">{b.file}{b.line ? `:${b.line}` : ""}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {done && !canFix && scan.counts.auto_fixable > 0 && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-400/25 bg-gradient-to-r from-emerald-400/[0.08] to-cyan-400/[0.04] p-5">
+              <div>
+                <div className="font-semibold text-white">{scan.counts.auto_fixable} of these bugs can be fixed automatically</div>
+                <div className="mt-0.5 text-sm text-slate-400">Pro applies them in one click, then re-attacks your code to prove every fix worked. From $6/week.</div>
+              </div>
+              <Link href="/pricing" className="btn btn-primary">
+                Unlock Verified Auto-Fix
+              </Link>
+            </div>
+          )}
 
           {/* Running / failed state */}
           {!done && !failed && (
-            <div className="mt-8 flex items-center gap-4 rounded-2xl border border-slate-800 bg-slate-900/40 p-8">
+            <div className="mt-8 flex items-center gap-4 card p-8">
               <span className="h-10 w-10 animate-spin rounded-full border-4 border-slate-700 border-t-emerald-400" />
               <div>
                 <div className="font-semibold text-white">Attacking your code…</div>
@@ -205,7 +288,7 @@ export default function ScanPage() {
             <>
               {/* Summary */}
               <div className="mt-6 grid gap-4 lg:grid-cols-[auto_1fr_1fr]">
-                <div className="flex items-center gap-5 rounded-2xl border border-slate-800 bg-slate-900/40 p-5">
+                <div className="flex items-center gap-5 card p-5">
                   <ScoreRing score={scan.score} grade={scan.grade} />
                   <div>
                     <div className="text-sm text-slate-400">Security score</div>
@@ -220,7 +303,7 @@ export default function ScanPage() {
                     </div>
                   </div>
                 </div>
-                <div className="grid grid-cols-4 gap-3 rounded-2xl border border-slate-800 bg-slate-900/40 p-5">
+                <div className="grid grid-cols-4 gap-3 card p-5">
                   {(["critical", "high", "medium", "low"] as const).map((s) => (
                     <button
                       key={s}
@@ -239,7 +322,7 @@ export default function ScanPage() {
                     </button>
                   ))}
                 </div>
-                <div className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-2xl border border-slate-800 bg-slate-900/40 p-5 text-sm">
+                <div className="grid grid-cols-2 gap-x-6 gap-y-2 card p-5 text-sm">
                   {[
                     ["Files scanned", scan.stats.files_scanned.toLocaleString()],
                     ["Lines of code", scan.stats.lines_scanned.toLocaleString()],
@@ -316,7 +399,7 @@ export default function ScanPage() {
                       <input type="checkbox" checked={fixOnly} onChange={(e) => setFixOnly(e.target.checked)} className="accent-emerald-500" />
                       Auto-fixable only
                     </label>
-                    <button
+                    {canFix && <button
                       onClick={() => {
                         const fixable = findings.filter((f) => f.auto_fixable).map((f) => f.id);
                         const allSel = fixable.every((x) => selected.has(x));
@@ -329,13 +412,14 @@ export default function ScanPage() {
                       className="text-xs text-slate-400 hover:text-slate-200"
                     >
                       toggle fixes
-                    </button>
+                    </button>}
                   </div>
                   <div className="space-y-3">
                     {SEV_ORDER.flatMap((sev) => findings.filter((f) => f.severity === sev)).map((f) => (
                       <FindingCard
                         key={f.id}
                         f={f}
+                        canFix={canFix}
                         selected={selected.has(f.id)}
                         onToggleSelect={() =>
                           setSelected((prev) => {

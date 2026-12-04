@@ -21,4 +21,4 @@ Write-Host "==> Building frontend (production)..." -ForegroundColor Cyan
 npx next build; if ($LASTEXITCODE) { throw "frontend build failed" }
 Pop-Location
 
-Write-Host "`nSetup complete. Run ./start.ps1 to launch SecureForge." -ForegroundColor Green
+Write-Host "`nSetup complete. Run ./start.ps1 to launch SlopToSecure." -ForegroundColor Green

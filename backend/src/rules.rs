@@ -879,7 +879,7 @@ fn build_rules() -> Vec<Rule> {
 
         // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Logging Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
         rule("log-sensitive-js", Logging, Low, "CWE-532", JS, "Sensitive data written to logs", r"(?i)console\.(log|info|debug|warn|error)\s*\(.*\b(password|passwd|secret|token|apikey|api_key|authorization|credit.?card|cvv|ssn)\b")
-            .auto(r"^(\s*)(console\.\w+\s*\(.*\)\s*;?)\s*$", "${1}// [SecureForge] removed sensitive log: ${2}")
+            .auto(r"^(\s*)(console\.\w+\s*\(.*\)\s*;?)\s*$", "${1}// [SlopToSecure] removed sensitive log: ${2}")
             .d("Secrets in logs end up in log aggregators, CI output and browser consoles.", "Never log credentials; redact sensitive fields.", "logger.info({ userId }, 'login ok');"),
         rule("log-sensitive-py", Logging, Low, "CWE-532", PY, "Sensitive data written to logs (Python)", r"(?i)(print|logging\.\w+|logger\.\w+)\s*\(.*\b(password|secret|token|api_key|authorization)\b")
             .d("Credentials in logs leak.", "Redact before logging.", "logger.info('login ok for %s', user_id)"),

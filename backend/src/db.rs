@@ -14,6 +14,7 @@ pub struct User {
     pub name: String,
     pub avatar_url: Option<String>,
     pub plan: String,
+    pub billing: String,
     #[serde(skip)]
     pub password_hash: Option<String>,
     pub github_linked: bool,
@@ -49,10 +50,11 @@ fn map_user(r: &rusqlite::Row) -> rusqlite::Result<User> {
         password_hash: r.get(5)?,
         github_linked: r.get::<_, Option<i64>>(6)?.is_some(),
         created_at: r.get(7)?,
+        billing: r.get(8)?,
     })
 }
 
-const USER_COLS: &str = "id, email, name, avatar_url, plan, password_hash, github_id, created_at";
+const USER_COLS: &str = "id, email, name, avatar_url, plan, password_hash, github_id, created_at, billing";
 
 impl Db {
     pub fn open(path: &Path) -> rusqlite::Result<Db> {
@@ -99,6 +101,14 @@ impl Db {
              );
              UPDATE scans SET status='failed' WHERE status IN ('queued','running');",
         )?;
+        // Additive migrations; "duplicate column" errors on already-migrated databases are expected.
+        for m in [
+            "ALTER TABLE users ADD COLUMN billing TEXT NOT NULL DEFAULT 'month'",
+            "ALTER TABLE scans ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE upgrade_requests ADD COLUMN billing TEXT NOT NULL DEFAULT 'month'",
+        ] {
+            let _ = conn.execute(m, []);
+        }
         Ok(Db(Mutex::new(conn)))
     }
 
@@ -166,19 +176,35 @@ impl Db {
         self.c().query_row("SELECT report_html FROM scans WHERE id=?1", [id], |r| r.get(0)).optional().ok().flatten()
     }
     pub fn scan_owner(&self, id: &str) -> Option<i64> {
-        self.c().query_row("SELECT user_id FROM scans WHERE id=?1", [id], |r| r.get(0)).optional().ok().flatten()
+        self.c().query_row("SELECT user_id FROM scans WHERE id=?1 AND deleted=0", [id], |r| r.get(0)).optional().ok().flatten()
+    }
+    /// The most recent completed scan of the same project, started before `id`.
+    pub fn previous_scan(&self, user_id: i64, id: &str) -> Option<(String, String, String)> {
+        self.c()
+            .query_row(
+                "SELECT p.id, p.created_at, p.view_json FROM scans s JOIN scans p ON p.user_id=s.user_id AND p.source=s.source
+                 WHERE s.id=?1 AND s.user_id=?2 AND p.id<>s.id AND p.deleted=0 AND p.status='completed' AND p.view_json IS NOT NULL
+                   AND p.created_ts<=s.created_ts
+                 ORDER BY p.created_ts DESC, p.created_at DESC LIMIT 1",
+                params![id, user_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .ok()
+            .flatten()
     }
     pub fn scan_json(&self, id: &str) -> Option<(Option<String>, Option<String>)> {
         self.c().query_row("SELECT view_json, logs_json FROM scans WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional().ok().flatten()
     }
-    pub fn list_scans(&self, user_id: i64, limit: i64) -> Vec<ScanRow> {
+    pub fn list_scans(&self, user_id: i64, since_ts: i64, limit: i64) -> Vec<ScanRow> {
         let c = self.c();
         let Ok(mut st) = c.prepare(
-            "SELECT id, source, status, score, grade, critical, high, medium, low, total, created_at FROM scans WHERE user_id=?1 ORDER BY created_ts DESC LIMIT ?2",
+            "SELECT id, source, status, score, grade, critical, high, medium, low, total, created_at FROM scans
+             WHERE user_id=?1 AND deleted=0 AND created_ts>=?2 ORDER BY created_ts DESC LIMIT ?3",
         ) else {
             return vec![];
         };
-        st.query_map(params![user_id, limit], |r| {
+        st.query_map(params![user_id, since_ts, limit], |r| {
             Ok(ScanRow {
                 id: r.get(0)?,
                 source: r.get(1)?,
@@ -199,14 +225,15 @@ impl Db {
     pub fn scans_since(&self, user_id: i64, since_ts: i64) -> i64 {
         self.c().query_row("SELECT COUNT(*) FROM scans WHERE user_id=?1 AND created_ts>=?2", params![user_id, since_ts], |r| r.get(0)).unwrap_or(0)
     }
+    /// Soft delete: results are wiped but the row stays so it still counts toward the usage quota.
     pub fn delete_scan(&self, id: &str) {
-        let _ = self.c().execute("DELETE FROM scans WHERE id=?1", [id]);
+        let _ = self.c().execute("UPDATE scans SET deleted=1, view_json=NULL, logs_json=NULL, report_html=NULL WHERE id=?1", [id]);
     }
 
-    pub fn request_upgrade(&self, user_id: i64, plan: &str) {
+    pub fn request_upgrade(&self, user_id: i64, plan: &str, billing: &str) {
         let _ = self.c().execute(
-            "INSERT INTO upgrade_requests (user_id, plan, created_at) VALUES (?1,?2,?3)",
-            params![user_id, plan, chrono::Utc::now().to_rfc3339()],
+            "INSERT INTO upgrade_requests (user_id, plan, billing, created_at) VALUES (?1,?2,?3,?4)",
+            params![user_id, plan, billing, chrono::Utc::now().to_rfc3339()],
         );
     }
 }

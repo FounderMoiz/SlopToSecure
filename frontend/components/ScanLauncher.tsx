@@ -4,9 +4,13 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ApiError, scanGithub, uploadZip } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 
 export default function ScanLauncher({ onStarted }: { onStarted?: () => void }) {
   const router = useRouter();
+  const { me } = useAuth();
+  const canPrivate = !!me?.plan.private_repos;
+  const [token, setToken] = useState("");
   const [tab, setTab] = useState<"zip" | "github">("zip");
   const [file, setFile] = useState<File | null>(null);
   const [url, setUrl] = useState("");
@@ -27,7 +31,7 @@ export default function ScanLauncher({ onStarted }: { onStarted?: () => void }) 
     setError(null);
     setBusy(true);
     try {
-      const { id } = tab === "zip" ? await uploadZip(file!) : await scanGithub(url.trim());
+      const { id } = tab === "zip" ? await uploadZip(file!) : await scanGithub(url.trim(), canPrivate ? token.trim() : undefined);
       onStarted?.();
       router.push(`/scan/${id}`);
     } catch (e) {
@@ -41,7 +45,7 @@ export default function ScanLauncher({ onStarted }: { onStarted?: () => void }) 
   const canStart = !busy && (tab === "zip" ? !!file : /^https:\/\/github\.com\/[^/]+\/[^/]+/.test(url.trim()));
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-5 shadow-2xl shadow-black/40 backdrop-blur">
+    <div className="panel p-5 shadow-2xl shadow-black/40">
       <div className="mb-4 flex rounded-xl border border-white/5 bg-white/[0.03] p-1 text-sm">
         {(["zip", "github"] as const).map((t) => (
           <button
@@ -99,7 +103,28 @@ export default function ScanLauncher({ onStarted }: { onStarted?: () => void }) 
             placeholder="https://github.com/owner/repo"
             className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 font-mono text-sm text-white outline-none placeholder:text-slate-600 focus:border-emerald-500/60"
           />
-          <p className="mt-3 text-xs text-slate-500">Public repositories only. We make a shallow clone of the default branch.</p>
+          {canPrivate ? (
+            <>
+              <input
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                type="password"
+                autoComplete="off"
+                placeholder="Access token for private repos (optional)"
+                className="mt-2 w-full rounded-xl border border-white/10 bg-black/40 px-4 py-2.5 font-mono text-sm text-white outline-none placeholder:text-slate-600 focus:border-emerald-500/60"
+              />
+              <p className="mt-2 text-xs text-slate-500">
+                Use a fine-grained token with read-only <b className="text-slate-400">Contents</b> access. It&apos;s used for the clone only and never stored.
+              </p>
+            </>
+          ) : (
+            <p className="mt-3 text-xs text-slate-500">
+              Public repositories. We make a shallow clone of the default branch.{" "}
+              <Link href="/pricing" className="text-cyan-300 hover:underline">
+                🔒 Private repos on Team
+              </Link>
+            </p>
+          )}
         </div>
       )}
 
@@ -117,7 +142,7 @@ export default function ScanLauncher({ onStarted }: { onStarted?: () => void }) 
       <button
         disabled={!canStart}
         onClick={start}
-        className="mt-4 w-full rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 py-3 font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+        className="btn btn-primary mt-4 w-full !py-3"
       >
         {busy ? "Starting scan…" : "Run security scan →"}
       </button>

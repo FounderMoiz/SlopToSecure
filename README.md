@@ -1,16 +1,31 @@
-# SecureForge
+# SlopToSecure
 
-**Security testing SaaS for apps built with AI.** Upload a ZIP or connect a GitHub repo:
+**Turn AI-generated code into secure code.** Upload a ZIP or connect a GitHub repo:
 25 attack modules (250+ signatures) scan the code, every vulnerability is explained,
-rule-based auto-fixes are applied, and you get a scored report. A live terminal streams
-every test as it runs. An Attack Library teaches 79 attacks with vulnerable vs. secure code.
+rule-based auto-fixes are applied, and each fix is **verified by a full re-scan** of the
+patched project. A live terminal streams every test as it runs. An Attack Library teaches
+79 attacks with vulnerable vs. secure code.
 
 **Coverage:** OWASP Top 10 · CWE Top 25 · OWASP API Top 10 · OWASP LLM Top 10 · SWC (Solidity) · OWASP MASVS (mobile)
 **Languages:** JS/TS, Python, PHP, Java/Kotlin, Go, Ruby, C#, C/C++, Rust, Swift, Dart/Flutter, Solidity,
 SQL, Dockerfile, Kubernetes/YAML, GitHub Actions, Firebase rules, Android/iOS config, env files.
 
-**SaaS:** email + GitHub login, scan history (SQLite), Free / Pro / Team plans with monthly limits,
-upgrade waitlist (payments to be connected).
+## Plans
+
+| | Free | Pro | Team |
+|---|---|---|---|
+| Price | $0 | $6/week or $19/month | $18/week or $59/month |
+| Scans | 5 / month | 40 / week or 150 / month | 150 / week or 600 / month |
+| All 25 modules, explanations, HTML report, Attack Library | ✓ | ✓ | ✓ |
+| Auto-fix (fixed code, one-click fixed ZIP) | – | ✓ | ✓ |
+| **Verified Auto-Fix**: full re-scan proves each fix | – | ★ | ✓ |
+| JSON export, 1-year history | – | ✓ | ✓ |
+| **Private GitHub repos** (read-only token, never stored) | – | – | ★ |
+| **Regression Radar**: compare with the previous scan | – | – | ★ |
+
+Limits are enforced server-side (`backend/src/auth.rs`). Free accounts never receive fixed code
+from the API. Deleting a scan does not refund quota. Payments are not connected yet: upgrade
+buttons add the user to an early-access list (`upgrade_requests` table).
 
 ## Deploy to your own server (VPS + domain)
 
@@ -23,7 +38,7 @@ upgrade waitlist (payments to be connected).
    ```
    It installs Docker, opens the firewall, asks for your domain/admin email, builds everything
    and starts it. Caddy obtains the HTTPS certificate automatically.
-4. Update later: `cd /opt/secureforge && git pull && cd deploy && docker compose up -d --build`
+4. Update later: `cd /opt/sloptosecure && git pull && cd deploy && docker compose up -d --build`
 
 Optional GitHub login: create an OAuth App at https://github.com/settings/developers with callback
 `https://YOUR_DOMAIN/api/auth/github/callback`, then put the ID/secret in `deploy/.env`.

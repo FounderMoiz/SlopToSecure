@@ -25,7 +25,7 @@ pub const SKIP_DIRS: &[&str] = &[
 
 pub enum Job {
     Zip(PathBuf),
-    Git(String),
+    Git { url: String, token: Option<String> },
 }
 
 pub struct SourceFile {
@@ -37,7 +37,7 @@ pub struct SourceFile {
 pub fn run(scan: Arc<Scan>, job: Job) {
     let started = Instant::now();
     scan.set_status(Status::Running);
-    scan.log("info", "SecureForge scan engine v0.2 starting");
+    scan.log("info", "SlopToSecure scan engine v0.3 starting");
     scan.log("info", format!("Scan ID: {}", scan.id));
     match pipeline(&scan, job, started) {
         Ok(()) => {}
@@ -61,9 +61,10 @@ fn pipeline(scan: &Scan, job: Job, started: Instant) -> Result<(), String> {
             let _ = fs::remove_file(&zip_path);
             scan.log("ok", format!("Extracted {n} entries ({:.1} MB)", bytes as f64 / 1_048_576.0));
         }
-        Job::Git(url) => {
-            scan.log("info", format!("Cloning {url} (shallow, depth=1)..."));
-            clone_repo(&url, &project_root)?;
+        Job::Git { url, token } => {
+            let private = if token.is_some() { " with your access token (never stored)" } else { "" };
+            scan.log("info", format!("Cloning {url}{private} (shallow, depth=1)..."));
+            clone_repo(&url, token.as_deref(), &project_root)?;
             scan.log("ok", "Repository cloned");
         }
     }
@@ -95,110 +96,8 @@ fn pipeline(scan: &Scan, job: Job, started: Instant) -> Result<(), String> {
     }
     pause();
 
-    let mut findings: Vec<Finding> = Vec::new();
-    let mut checks: u64 = 0;
-    let mut modules_run = 0usize;
-    let mut idx = 0usize;
-
-    let line_categories: Vec<Category> = ALL_CATEGORIES
-        .iter()
-        .copied()
-        .filter(|c| !matches!(c, Category::Dependencies | Category::Infrastructure))
-        .collect();
-    let total_modules = ALL_CATEGORIES.len();
-
-    for cat in line_categories {
-        modules_run += 1;
-        let rules: Vec<&Rule> = RULES.iter().filter(|r| r.cat == cat).collect();
-        let targets: Vec<&SourceFile> = files.iter().filter(|f| rules.iter().any(|r| r.applies_to(f.lang))).collect();
-        scan.log(
-            "attack",
-            format!("[{modules_run:02}/{total_modules}] Attack module: {}  ({} signatures × {} files)", cat.name(), rules.len(), targets.len()),
-        );
-        let before = findings.len();
-        let mut seen: HashSet<(String, usize)> = HashSet::new();
-        for f in &targets {
-            let applicable: Vec<&&Rule> = rules.iter().filter(|r| r.applies_to(f.lang)).collect();
-            let lines: Vec<&str> = f.content.lines().collect();
-            checks += (applicable.len() * lines.len()) as u64;
-            for (i, line) in lines.iter().enumerate() {
-                if line.len() > 3000 {
-                    continue; // minified / generated
-                }
-                let trimmed = line.trim_start();
-                let is_comment = f.lang.is_comment(trimmed);
-                for r in &applicable {
-                    if is_comment && !r.secret {
-                        continue;
-                    }
-                    let Some(caps) = r.re.captures(line) else { continue };
-                    if r.exclude.as_ref().is_some_and(|ex| ex.is_match(line)) {
-                        continue;
-                    }
-                    if !seen.insert((f.rel.clone(), i)) {
-                        continue; // one finding per line per module
-                    }
-                    if findings.len() >= MAX_FINDINGS {
-                        break;
-                    }
-                    idx += 1;
-                    let finding = build_finding(idx, r, f, &lines, i, &caps);
-                    if findings.len() - before < LOG_PER_MODULE {
-                        scan.log("vuln", format!("  ✗ [{}] {} → {}:{}", r.sev.label(), r.title, f.rel, i + 1));
-                    }
-                    findings.push(finding);
-                }
-            }
-        }
-        let found = findings.len() - before;
-        if found > LOG_PER_MODULE {
-            scan.log("vuln", format!("  … and {} more", found - LOG_PER_MODULE));
-        }
-        if found == 0 {
-            scan.log("ok", "  ✓ No issues found");
-        } else {
-            scan.log("warn", format!("  → {found} issue(s) found"));
-        }
-        pause();
-    }
-
-    // ── Dependencies ──
-    modules_run += 1;
-    scan.log(
-        "attack",
-        format!("[{modules_run:02}/{total_modules}] Attack module: {}  ({} known advisories)", Category::Dependencies.name(), deps::advisory_count()),
-    );
-    let (dep_findings, packages_checked) = deps::audit(&files, &mut idx);
-    checks += (packages_checked * deps::advisory_count()) as u64;
-    scan.log("info", format!("  Checked {packages_checked} declared packages"));
-    for f in &dep_findings {
-        scan.log("vuln", format!("  ✗ [{}] {} → {}:{}", f.severity.label(), f.title, f.file, f.line));
-    }
-    if dep_findings.is_empty() {
-        scan.log("ok", "  ✓ No known-vulnerable package versions");
-    } else {
-        scan.log("warn", format!("  → {} vulnerable package(s)", dep_findings.len()));
-    }
-    findings.extend(dep_findings);
-    pause();
-
-    // ── Infrastructure / project-level ──
-    modules_run += 1;
-    scan.log("attack", format!("[{modules_run:02}/{total_modules}] Attack module: {}", Category::Infrastructure.name()));
-    let infra = infra_checks(&files, &frameworks, &mut idx);
-    checks += 12;
-    for f in &infra {
-        scan.log("vuln", format!("  ✗ [{}] {} → {}", f.severity.label(), f.title, f.file));
-    }
-    if infra.is_empty() {
-        scan.log("ok", "  ✓ No issues found");
-    } else {
-        scan.log("warn", format!("  → {} issue(s) found", infra.len()));
-    }
-    findings.extend(infra);
-
-    // Most severe first
-    findings.sort_by(|a, b| a.severity.cmp(&b.severity).then(a.file.cmp(&b.file)).then(a.line.cmp(&b.line)));
+    let a = analyze(&files, &frameworks, &|level, msg| scan.log(level, msg), true);
+    let (findings, checks, modules_run, packages_checked) = (a.findings, a.checks, a.modules_run, a.packages_checked);
 
     let stats = Stats {
         files_scanned: files.len(),
@@ -227,6 +126,131 @@ fn pipeline(scan: &Scan, job: Job, started: Instant) -> Result<(), String> {
     scan.complete(findings, stats);
     scan.log("done", "completed");
     Ok(())
+}
+
+pub struct Analysis {
+    pub findings: Vec<Finding>,
+    pub checks: u64,
+    pub modules_run: usize,
+    pub packages_checked: usize,
+}
+
+/// Runs every attack module over already-indexed files. Used by the live scan (with logging and
+/// pacing) and by fix verification (silent re-scan of the patched project).
+pub fn analyze(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'static str, String), paced: bool) -> Analysis {
+    let mut findings: Vec<Finding> = Vec::new();
+    let mut checks: u64 = 0;
+    let mut modules_run = 0usize;
+    let mut idx = 0usize;
+
+    let line_categories: Vec<Category> = ALL_CATEGORIES
+        .iter()
+        .copied()
+        .filter(|c| !matches!(c, Category::Dependencies | Category::Infrastructure))
+        .collect();
+    let total_modules = ALL_CATEGORIES.len();
+
+    for cat in line_categories {
+        modules_run += 1;
+        let rules: Vec<&Rule> = RULES.iter().filter(|r| r.cat == cat).collect();
+        let targets: Vec<&SourceFile> = files.iter().filter(|f| rules.iter().any(|r| r.applies_to(f.lang))).collect();
+        log(
+            "attack",
+            format!("[{modules_run:02}/{total_modules}] Attack module: {}  ({} signatures × {} files)", cat.name(), rules.len(), targets.len()),
+        );
+        let before = findings.len();
+        // One finding per line per weakness type (CWE): overlapping signatures for the same bug
+        // collapse, but different bugs on one line are all reported.
+        let mut seen: HashSet<(String, usize, &'static str)> = HashSet::new();
+        for f in &targets {
+            let applicable: Vec<&&Rule> = rules.iter().filter(|r| r.applies_to(f.lang)).collect();
+            let lines: Vec<&str> = f.content.lines().collect();
+            checks += (applicable.len() * lines.len()) as u64;
+            for (i, line) in lines.iter().enumerate() {
+                if line.len() > 3000 {
+                    continue; // minified / generated
+                }
+                let trimmed = line.trim_start();
+                let is_comment = f.lang.is_comment(trimmed);
+                for r in &applicable {
+                    if is_comment && !r.secret {
+                        continue;
+                    }
+                    let Some(caps) = r.re.captures(line) else { continue };
+                    if r.exclude.as_ref().is_some_and(|ex| ex.is_match(line)) {
+                        continue;
+                    }
+                    if !seen.insert((f.rel.clone(), i, r.cwe)) {
+                        continue;
+                    }
+                    if findings.len() >= MAX_FINDINGS {
+                        break;
+                    }
+                    idx += 1;
+                    let finding = build_finding(idx, r, f, &lines, i, &caps);
+                    if findings.len() - before < LOG_PER_MODULE {
+                        log("vuln", format!("  ✗ [{}] {} → {}:{}", r.sev.label(), r.title, f.rel, i + 1));
+                    }
+                    findings.push(finding);
+                }
+            }
+        }
+        let found = findings.len() - before;
+        if found > LOG_PER_MODULE {
+            log("vuln", format!("  … and {} more", found - LOG_PER_MODULE));
+        }
+        if found == 0 {
+            log("ok", "  ✓ No issues found".into());
+        } else {
+            log("warn", format!("  → {found} issue(s) found"));
+        }
+        if paced {
+            if paced {
+        pause();
+    }
+        }
+    }
+
+    // ── Dependencies ──
+    modules_run += 1;
+    log(
+        "attack",
+        format!("[{modules_run:02}/{total_modules}] Attack module: {}  ({} known advisories)", Category::Dependencies.name(), deps::advisory_count()),
+    );
+    let (dep_findings, packages_checked) = deps::audit(&files, &mut idx);
+    checks += (packages_checked * deps::advisory_count()) as u64;
+    log("info", format!("  Checked {packages_checked} declared packages"));
+    for f in &dep_findings {
+        log("vuln", format!("  ✗ [{}] {} → {}:{}", f.severity.label(), f.title, f.file, f.line));
+    }
+    if dep_findings.is_empty() {
+        log("ok", "  ✓ No known-vulnerable package versions".into());
+    } else {
+        log("warn", format!("  → {} vulnerable package(s)", dep_findings.len()));
+    }
+    findings.extend(dep_findings);
+    if paced {
+        pause();
+    }
+
+    // ── Infrastructure / project-level ──
+    modules_run += 1;
+    log("attack", format!("[{modules_run:02}/{total_modules}] Attack module: {}", Category::Infrastructure.name()));
+    let infra = infra_checks(&files, &frameworks, &mut idx);
+    checks += 12;
+    for f in &infra {
+        log("vuln", format!("  ✗ [{}] {} → {}", f.severity.label(), f.title, f.file));
+    }
+    if infra.is_empty() {
+        log("ok", "  ✓ No issues found".into());
+    } else {
+        log("warn", format!("  → {} issue(s) found", infra.len()));
+    }
+    findings.extend(infra);
+
+    // Most severe first
+    findings.sort_by(|a, b| a.severity.cmp(&b.severity).then(a.file.cmp(&b.file)).then(a.line.cmp(&b.line)));
+    Analysis { findings, checks, modules_run, packages_checked }
 }
 
 fn mask(s: &str) -> String {
@@ -440,7 +464,7 @@ fn infra_checks(files: &[SourceFile], frameworks: &[String], idx: &mut usize) ->
     out
 }
 
-fn detect_frameworks(files: &[SourceFile]) -> Vec<String> {
+pub fn detect_frameworks(files: &[SourceFile]) -> Vec<String> {
     let mut fw = Vec::new();
     let all_manifest: String = files
         .iter()
@@ -487,7 +511,7 @@ fn detect_frameworks(files: &[SourceFile]) -> Vec<String> {
     fw
 }
 
-fn index(root: &Path) -> Result<Vec<SourceFile>, String> {
+pub fn index(root: &Path) -> Result<Vec<SourceFile>, String> {
     let mut out = Vec::new();
     let walker = WalkDir::new(root).follow_links(false).into_iter().filter_entry(|e| {
         !(e.file_type().is_dir() && e.depth() > 0 && SKIP_DIRS.contains(&e.file_name().to_string_lossy().as_ref()))
@@ -573,11 +597,30 @@ fn extract_zip(zip_path: &Path, dest: &Path) -> Result<(usize, u64), String> {
     Ok((count, total))
 }
 
-fn clone_repo(url: &str, dest: &Path) -> Result<(), String> {
-    let mut child = Command::new("git")
-        .args(["-c", "core.symlinks=false", "-c", "protocol.file.allow=never", "clone", "--depth", "1", "--single-branch", "--no-tags", "--", url])
+fn b64(input: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for c in input.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for k in 0..4 {
+            out.push(if k <= c.len() { T[(n >> (18 - 6 * k) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
+fn clone_repo(url: &str, token: Option<&str>, dest: &Path) -> Result<(), String> {
+    let mut cmd = Command::new("git");
+    cmd.args(["-c", "core.symlinks=false", "-c", "protocol.file.allow=never", "clone", "--depth", "1", "--single-branch", "--no-tags", "--", url])
         .arg(dest)
-        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_TERMINAL_PROMPT", "0");
+    if let Some(t) = token {
+        // Passed through git's env-config so the token never appears in process args, the URL or .git/config.
+        cmd.env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "http.https://github.com/.extraheader")
+            .env("GIT_CONFIG_VALUE_0", format!("AUTHORIZATION: basic {}", b64(format!("x-access-token:{t}").as_bytes())));
+    }
+    let mut child = cmd
         .env("GIT_LFS_SKIP_SMUDGE", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -596,7 +639,8 @@ fn clone_repo(url: &str, dest: &Path) -> Result<(), String> {
                     let _ = s.read_to_string(&mut err);
                 }
                 let msg = err.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("unknown error").to_string();
-                return Err(format!("git clone failed: {msg} (is the repository public?)"));
+                let hint = if token.is_some() { "check the repository URL and that the token can read it" } else { "is the repository public?" };
+                return Err(format!("git clone failed: {msg} ({hint})"));
             }
             None if Instant::now() > deadline => {
                 let _ = child.kill();

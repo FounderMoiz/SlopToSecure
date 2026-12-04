@@ -1,4 +1,4 @@
-// Attack Library: every attack class SecureForge teaches, with how it works and how to stop it.
+// Attack Library: every attack class SlopToSecure teaches, with how it works and how to stop it.
 // detection: "auto" = found by the scanner, "partial" = some patterns found, "manual" = needs a human / dynamic test.
 
 export type Detection = "auto" | "partial" | "manual";
