@@ -275,7 +275,12 @@ async fn events(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<
             stream::iter(logs).map(|l| Ok::<_, Infallible>(Event::default().json_data(&l).unwrap_or_default())).boxed()
         }
     };
-    Ok(Sse::new(s).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))))
+    // no-transform stops proxies (Next.js rewrites, Caddy, Cloudflare) from gzip-buffering the
+    // stream; X-Accel-Buffering does the same for nginx.
+    Ok((
+        [(header::CACHE_CONTROL, "no-cache, no-transform"), (header::HeaderName::from_static("x-accel-buffering"), "no")],
+        Sse::new(s).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))),
+    ))
 }
 
 #[derive(Deserialize)]

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import Terminal from "@/components/Terminal";
@@ -75,6 +75,20 @@ export default function ScanPage() {
     load();
     refresh();
   }, [load, refresh]);
+
+  // Fallback: if the live stream is blocked (proxy buffering, network drop), poll so the
+  // page never stays stuck on "Attacking your code…".
+  const running = scan?.status === "running" || scan?.status === "queued";
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(load, 4000);
+    return () => clearInterval(t);
+  }, [running, load]);
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running && scan) refresh();
+    wasRunning.current = running;
+  }, [running, scan, refresh]);
 
   const findings = useMemo(() => {
     if (!scan) return [];

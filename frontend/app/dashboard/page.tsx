@@ -102,11 +102,18 @@ export default function Dashboard() {
             </thead>
             <tbody className="divide-y divide-white/5">
               {scans.map((s) => (
-                <tr key={s.id} className="hover:bg-white/[0.02]">
+                <tr
+                  key={s.id}
+                  onClick={(e) => {
+                    if (!(e.target as HTMLElement).closest("a,button")) router.push(`/scan/${s.id}`);
+                  }}
+                  className="cursor-pointer hover:bg-white/[0.04]"
+                >
                   <td className="max-w-[280px] px-4 py-3">
                     <Link href={`/scan/${s.id}`} className="block truncate font-medium text-slate-200 hover:text-emerald-300">
                       {s.source}
                     </Link>
+                    <span className="text-xs text-emerald-400/70">Open report →</span>
                   </td>
                   <td className="px-4 py-3">
                     {s.status === "completed" ? (
