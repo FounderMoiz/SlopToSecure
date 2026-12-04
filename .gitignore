@@ -11,3 +11,5 @@ frontend/next-env.d.ts
 *.log
 .DS_Store
 *.tsbuildinfo
+# Local secrets (never committed)
+local.env
