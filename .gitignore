@@ -1,0 +1,12 @@
+# dependencies & builds
+node_modules/
+.next/
+backend/target/
+# runtime data / local caches
+backend/data/
+.cache/
+# local env (the intentionally vulnerable sample keeps its .env on purpose)
+frontend/.env.local
+frontend/next-env.d.ts
+*.log
+.DS_Store
