@@ -10,3 +10,4 @@ frontend/.env.local
 frontend/next-env.d.ts
 *.log
 .DS_Store
+*.tsbuildinfo
