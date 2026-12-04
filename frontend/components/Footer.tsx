@@ -38,7 +38,9 @@ export default function Footer() {
           </div>
         </div>
       </div>
-      <div className="border-t border-white/5 py-5 text-center text-xs text-slate-600">© {new Date().getFullYear()} SlopToSecure</div>
+      <div className="border-t border-white/5 py-5 text-center text-xs text-slate-600">© {new Date().getFullYear()} SlopToSecure · Open source under{" "}
+        <a href="https://github.com/FounderMoiz/SlopToSecure/blob/main/LICENSE" className="underline hover:text-slate-400">AGPL-3.0</a>
+      </div>
     </footer>
   );
 }

@@ -135,3 +135,13 @@ Login is rate-limited, passwords use argon2id, sessions are HttpOnly/SameSite co
 - Static analysis only: no running app is attacked yet (dynamic testing needs a Docker sandbox).
 - Dependency check uses a built-in advisory list; plug in OSV.dev for full CVE coverage.
 - Payments: plans and limits exist; connect Paddle / Lemon Squeezy to the upgrade button.
+
+## License
+
+Copyright (C) 2026 FounderMoiz and contributors.
+
+SlopToSecure is free software: you can redistribute it and/or modify it under the terms of the
+[GNU Affero General Public License v3.0](LICENSE) or (at your option) any later version.
+
+In short: you may use, study, change and share it. If you run a modified version as a service for
+other people, you must also make your modified source code available to them under the same license.
