@@ -14,23 +14,27 @@ live site you own:
 - **Verified auto-fix**: fixes are applied, then the patched project is fully re-scanned
 - A live terminal streams every test; an Attack Library teaches 79 attacks.
 
-### Benchmarks
+### Benchmarks and real-world evaluation
 
-`samples/benchmark-ai-app` (56 planted bugs) and `samples/holdout-ai-app` (28 planted bugs, different
-stacks) are AI-style apps with an `EXPECTED.json` answer key and safe code that must not be flagged.
-`cd backend && cargo test --release benchmark -- --nocapture` prints the detection rate.
+Three AI-style apps with an `EXPECTED.json` answer key and safe code that must not be flagged:
+`samples/benchmark-ai-app` (65 bugs), `samples/holdout-ai-app` (28) and `samples/holdout2-ai-app`
+(11, mostly cross-file). `cd backend && cargo test --release benchmark -- --nocapture` prints the results.
 
-| | Benchmark | Holdout (first run, before any tuning) | Holdout (now) |
+| Engine | Benchmark | Holdout 1 | Holdout 2 (cross-file) |
 |---|---|---|---|
-| Line-pattern engine only (v0.2) | 27/56 (48%) | – | – |
-| + data-flow, new rules, OSV (v0.3) | 56/56 (100%), 59/59 with OSV, 0 false alarms | 23/28 (82%), 1 false alarm | 28/28, 0 false alarms |
+| v0.2 line patterns | 27/56 (48%) | – | – |
+| v0.3 + data-flow, rules, OSV | 56/56 | 23/28 on first run (82%) | – |
+| v0.4 + cross-file data-flow | 65/65 | 28/28 | 7/11 on first run (64%), 11/11 now |
 
-These are our own test apps: they show the engine works on realistic AI-written code, not that it
-finds every bug in yours.
+All with 0 false positives on the answer keys. "First run" = measured before any rule was tuned
+for that app; later numbers are after fixing the generic gaps it revealed.
 
-**Coverage:** OWASP Top 10 · CWE Top 25 · OWASP API Top 10 · OWASP LLM Top 10 · SWC (Solidity) · OWASP MASVS (mobile)
-**Languages:** JS/TS, Python, PHP, Java/Kotlin, Go, Ruby, C#, C/C++, Rust, Swift, Dart/Flutter, Solidity,
-SQL, Dockerfile, Kubernetes/YAML, GitHub Actions, Firebase rules, Android/iOS config, env files.
+**Real-world check:** 25 public Lovable-built repos from GitHub (scanned, never executed).
+Fixing what that review found cut findings from 866 to 387. In a random sample of 40 high/critical
+findings, 2 were false positives and 2 were uncertain (5-10%). Confirmed real bugs include hardcoded
+admin logins, a Supabase service_role key and a MongoDB Atlas password in code, admin API routes
+with no auth, and RLS policies that let anyone update or delete rows. 25 repos and one 40-finding
+sample are small, so treat these numbers as early evidence.
 
 ## Plans
 

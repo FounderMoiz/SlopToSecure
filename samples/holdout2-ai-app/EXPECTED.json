@@ -1,0 +1,124 @@
+{
+ "expected": [
+  {
+   "id": "trpc-sqli-cross",
+   "file": "trpc/server/lib/db.ts",
+   "contains": [
+    "sql.raw(`SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "trpc-mass-assign-cross",
+   "file": "trpc/server/lib/db.ts",
+   "contains": [
+    ".set(patch)"
+   ],
+   "category": [
+    "Mass Assignment"
+   ]
+  },
+  {
+   "id": "remix-path-cross",
+   "file": "remix/app/lib/files.server.ts",
+   "contains": [
+    "readFile(join("
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "remix-xss-cross",
+   "file": "remix/app/routes/greet.tsx",
+   "contains": [
+    "new Response(renderGreeting(name)"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "next-mw-open-redirect",
+   "file": "nextmw/middleware.ts",
+   "contains": [
+    "NextResponse.redirect(new URL(to"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "express-ssrf-cross",
+   "file": "express-ts/src/services/media.ts",
+   "contains": [
+    "axios.get(source"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "express-cmdi-cross",
+   "file": "express-ts/src/services/media.ts",
+   "contains": [
+    "exec(`ffmpeg"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "express-xss-cross",
+   "file": "express-ts/src/routes/media.ts",
+   "contains": [
+    "res.send(html)"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "django-sqli-cross",
+   "file": "django/shop/helpers.py",
+   "contains": [
+    "cur.execute(\"SELECT * FROM orders WHERE \" + where_clause)"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "django-path-cross",
+   "file": "django/shop/views.py",
+   "contains": [
+    "FileResponse(open(path"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "django-ssrf-cross",
+   "file": "django/shop/helpers.py",
+   "contains": [
+    "requests.get(url"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  }
+ ],
+ "safe": {
+  "files": [],
+  "lines": [
+   {
+    "file": "express-ts/src/services/media.ts",
+    "contains": "execFile(\"ffmpeg\"",
+    "not_category": "Command Injection"
+   }
+  ]
+ }
+}

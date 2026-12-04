@@ -65,3 +65,18 @@ def reset_token():
 
 def hash_password(pw: str) -> str:
     return hashlib.md5(pw.encode()).hexdigest()
+
+
+from services import read_report, archive, safe_archive
+
+
+@app.get("/reports/view")
+def view_report(request: Request):
+    return read_report(request.query_params["name"])
+
+
+@app.post("/backup")
+def backup(folder: str):
+    archive(folder)
+    safe_archive()
+    return {"ok": True}

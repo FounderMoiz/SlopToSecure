@@ -298,6 +298,25 @@ pub fn audit(files: &[SourceFile], idx: &mut usize) -> Option<OsvResult> {
                 None => fix_hint.push_str(" This requires a new major version, which can include breaking changes, so it is not applied automatically - follow the package's upgrade guide."),
             }
         }
+        // A caret/tilde range whose own span already contains the fix: the installed version depends
+        // on the lockfile, so this is a "verify" item rather than a confirmed vulnerable install.
+        let ranged = p.spec.trim_start().starts_with(['^', '~']);
+        let range_has_fix = ranged
+            && needs_major == 0
+            && unfixed == 0
+            && safe_target.as_ref().is_some_and(|t| {
+                let (a, b) = (ver_key(&p.version), ver_key(t));
+                if p.spec.trim_start().starts_with('~') { a.get(..2) == b.get(..2) } else { a.first() == b.first() }
+            });
+        let (sev, fix_hint) = if range_has_fix {
+            let t = safe_target.clone().unwrap_or_default();
+            (
+                Severity::Low,
+                format!("Your manifest allows {} {}, and versions >= {t} in that range are patched. Make sure your lockfile resolves to {t} or later (or raise the minimum version). {fix_hint}", p.name, p.spec),
+            )
+        } else {
+            (sev, fix_hint)
+        };
         *idx += 1;
         findings.push(Finding {
             id: format!("D{idx}"),

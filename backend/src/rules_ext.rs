@@ -106,6 +106,11 @@ pub fn rules() -> Vec<Rule> {
                "Generate a long random secret (openssl rand -base64 32) and set it in your host's environment.", "NEXTAUTH_SECRET=<output of: openssl rand -base64 32>"),
 
         // ───────── Next.js / React / Supabase / Stripe ─────────
+        rule("auth-hardcoded-login", AuthJwt, Critical, "CWE-798", ANY, "Hardcoded login credentials (backdoor account)",
+             r#"(?i)\b\w*(?:email|user(?:name)?|login)\w*\s*===?\s*["'][^"']{3,}["']\s*&&\s*\w*pass(?:word)?\w*\s*===?\s*["'][^"']{3,}["']|\b\w*pass(?:word)?\w*\s*===?\s*["'][^"']{3,}["']\s*&&\s*\w*(?:email|user(?:name)?|login)\w*\s*===?\s*["'][^"']{3,}["']"#)
+            .d("A username and password are written directly in the code and checked with ==. Anyone who reads the code (or the shipped JavaScript) can log in with them, usually as admin, and they can't be changed without a deploy.",
+               "Delete the hardcoded account. Store admin users in the database with hashed passwords (or use your auth provider's roles).",
+               "const user = await db.user.findUnique({ where: { email } });\nif (!user || !(await bcrypt.compare(password, user.passwordHash))) return res.status(401).end();"),
         rule("supabase-user-metadata-authz", AccessControl, High, "CWE-639", JS_PY, "Authorization based on Supabase user_metadata (user-editable)",
              r"(?i)\buser_metadata\??\.(?:role|is_?admin|admin|plan|tier|permissions?|subscription|credits)\b")
             .d("In Supabase, user_metadata can be changed by the user themselves with supabase.auth.updateUser(). Anyone can make themselves admin or 'pro'.",

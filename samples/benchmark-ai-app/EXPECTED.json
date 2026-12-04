@@ -618,6 +618,104 @@
     "Dependencies"
    ],
    "needs": "osv"
+  },
+  {
+   "id": "xf-sqli-route-service-repo",
+   "file": "web/lib/repo.ts",
+   "contains": [
+    "return db.query(sql)"
+   ],
+   "category": [
+    "SQL Injection"
+   ],
+   "group": "cross-file"
+  },
+  {
+   "id": "xf-path-route-service-repo",
+   "file": "web/lib/repo.ts",
+   "contains": [
+    "return fs.readFile(full"
+   ],
+   "category": [
+    "Path Traversal"
+   ],
+   "group": "cross-file"
+  },
+  {
+   "id": "xf-path-return-propagation",
+   "file": "web/app/api/invoices/route.ts",
+   "contains": [
+    "await fs.readFile(p)"
+   ],
+   "category": [
+    "Path Traversal"
+   ],
+   "group": "cross-file"
+  },
+  {
+   "id": "xf-ssrf-server-action-helper",
+   "file": "web/lib/preview.ts",
+   "contains": [
+    "await fetch(link"
+   ],
+   "category": [
+    "SSRF"
+   ],
+   "group": "cross-file"
+  },
+  {
+   "id": "xf-redirect-source-helper",
+   "file": "api/routes/account.js",
+   "contains": [
+    "res.redirect(target)"
+   ],
+   "category": [
+    "Open Redirect"
+   ],
+   "group": "cross-file"
+  },
+  {
+   "id": "xf-cmdi-express-helper",
+   "file": "api/routes/util.js",
+   "contains": [
+    "execSync(\"generate-report"
+   ],
+   "category": [
+    "Command Injection"
+   ],
+   "group": "cross-file"
+  },
+  {
+   "id": "xf-py-path-helper",
+   "file": "py/services.py",
+   "contains": [
+    "with open(path)"
+   ],
+   "category": [
+    "Path Traversal"
+   ],
+   "group": "cross-file"
+  },
+  {
+   "id": "xf-py-cmdi-helper",
+   "file": "py/services.py",
+   "contains": [
+    "tar czf backup.tgz"
+   ],
+   "category": [
+    "Command Injection"
+   ],
+   "group": "cross-file"
+  },
+  {
+   "id": "hardcoded-admin-credentials",
+   "file": "api/routes/admin.js",
+   "contains": [
+    "email === \"admin@acme.dev\""
+   ],
+   "category": [
+    "Authentication"
+   ]
   }
  ],
  "safe": {
@@ -644,6 +742,26 @@
     "file": "web/app/api/chat/route.ts",
     "contains": "process.env.OPENAI_API_KEY",
     "not_category": "Secrets"
+   },
+   {
+    "file": "web/lib/repo.ts",
+    "contains": "const res = await fetch(url)",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "web/lib/repo.ts",
+    "contains": "WHERE id = $1",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "py/services.py",
+    "contains": "tar czf nightly.tgz",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "api/routes/admin.js",
+    "contains": "User.findOne({ id: decoded.userId })",
+    "not_category": "NoSQL"
    }
   ]
  }

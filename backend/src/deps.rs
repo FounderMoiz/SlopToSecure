@@ -164,7 +164,19 @@ pub fn audit(files: &[SourceFile], idx: &mut usize) -> (Vec<Finding>, usize) {
                             (!original.is_empty() && original.contains(ver_str))
                                 .then(|| original.replacen(ver_str, &format!("^{fx}"), 1))
                         });
-                        out.push(make(f, a, ver_str, line, original, fixed_line, idx));
+                        let mut finding = make(f, a, ver_str, line, original, fixed_line, idx);
+                        // ^/~ ranges that already include the fixed version: depends on the lockfile.
+                        let ranged = ver_str.trim_start().starts_with(['^', '~']);
+                        if let (true, Some(fx)) = (ranged, a.fixed.and_then(parse_ver)) {
+                            if fx[0] == v[0] && (!ver_str.trim_start().starts_with('~') || fx[1] == v[1]) {
+                                finding.severity = Severity::Low;
+                                finding.fix_hint = format!(
+                                    "Your package.json allows {} {}, and {} in that range is patched. Make sure your lockfile resolves to it or later (or raise the minimum version).",
+                                    a.pkg, ver_str, a.fixed.unwrap_or("")
+                                );
+                            }
+                        }
+                        out.push(finding);
                     }
                 }
             }

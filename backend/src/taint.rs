@@ -14,6 +14,7 @@ use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
+#[derive(Clone)]
 pub struct Hit {
     /// 0-based line index.
     pub line: usize,
@@ -50,7 +51,7 @@ static WHOLE_OBJ: LazyLock<Regex> = LazyLock::new(|| {
 
 // Calls that make a value safe for the sink (their arguments are removed before checking).
 static SANITIZER: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"\b(?:parseInt|parseFloat|Number|Boolean|encodeURIComponent|encodeURI|escape|escapeHtml|escapeHTML|sanitize\w*|DOMPurify\.sanitize|purify\.sanitize|xss|validator\.\w+|path\.basename|basename|int|float|bool|html\.escape|markupsafe\.escape|bleach\.clean|secure_filename|shlex\.quote|uuid\.UUID|isValidUUID|\w*[sS]chema\.(?:safe)?[pP]arse(?:Async)?|z\.\w+\(\)(?:\.\w+\([^)]*\))*\.parse|intval|floatval|htmlspecialchars|htmlentities|escapeshellarg|escapeshellcmd|filter_var|strconv\.Atoi|strconv\.ParseInt|url\.QueryEscape|filepath\.Base|Integer\.parseInt|Long\.parseLong|isSafeUrl|isAllowed\w*|allowlist\w*|ALLOWED_\w+\.has)\s*\(")
+    re(r"\b(?:parseInt|parseFloat|Number|Boolean|encodeURIComponent|encodeURI|escape|escapeHtml|escapeHTML|sanitize\w*|DOMPurify\.sanitize|purify\.sanitize|xss|validator\.\w+|path\.basename|basename|int|float|bool|html\.escape|markupsafe\.escape|bleach\.clean|secure_filename|shlex\.quote|uuid\.UUID|isValidUUID|\w*[sS]chema\.(?:safe)?[pP]arse(?:Async)?|z\.\w+\(\)(?:\.\w+\([^)]*\))*\.parse|intval|floatval|htmlspecialchars|htmlentities|escapeshellarg|escapeshellcmd|filter_var|strconv\.Atoi|strconv\.ParseInt|url\.QueryEscape|filepath\.Base|Integer\.parseInt|Long\.parseLong|isSafeUrl|isAllowed\w*|allowlist\w*|ALLOWED_\w+\.has|jwt\.verify|jwtVerify|verifyToken|verifyIdToken)\s*\(")
 });
 
 // ── Assignments ──
@@ -170,6 +171,8 @@ static SINKS: LazyLock<Vec<Sink>> = LazyLock::new(|| {
         // XSS
         sink(JS, r"\.(?:innerHTML|outerHTML)\s*=\s*|\binsertAdjacentHTML\s*\(|\bdocument\.write(?:ln)?\s*\(", false, Xss, High, "CWE-79", "taint-xss-dom",
              "HTML in the page", "Use textContent, or sanitize with DOMPurify before inserting HTML.", "el.textContent = value;"),
+        sink(JS, r"\bnew\s+Response\s*\(", true, Xss, High, "CWE-79", "taint-xss-web-response",
+             "an HTML response", "Escape user input before building HTML, or render with a framework component that escapes automatically.", "return new Response(escapeHtml(name), { headers: { 'Content-Type': 'text/plain' } });"),
         sink(JS, r"\bres\.(?:send|write|end)\s*\(", true, Xss, High, "CWE-79", "taint-xss-response",
              "an HTML response", "Escape user input before putting it in HTML (or render with a template engine that auto-escapes, or return JSON).", "res.json({ greeting: `Hello ${name}` });"),
         sink(PHP, r"\b(?:echo|print)\b", false, Xss, High, "CWE-79", "taint-xss-php",
@@ -202,7 +205,9 @@ static ORM_WRITE: LazyLock<Regex> = LazyLock::new(|| {
 /// A whole request object used inline as the first argument of a write.
 static WHOLE_INLINE: LazyLock<Regex> = LazyLock::new(|| re(r"^\s*(?:req(?:uest)?\.body|\$request->all\(\)|\$request->input\(\)|request\.get_json\(\)|request\.json|params\.permit!|Object\.fromEntries\(\s*(?:await\s+)?\w*[fF]orm[dD]ata\w*\s*\))\s*$"));
 /// Ternary/guard validation of a redirect target, e.g. `x?.startsWith("/") && !x.startsWith("//") ? x : "/"`.
-static VALIDATED: LazyLock<Regex> = LazyLock::new(|| re(r#"\.startsWith\(\s*["'`]/["'`]\s*\).*\?|(?:isSafeUrl|isRelative\w*|isAllowed\w*|ALLOWED_\w+\.(?:has|includes))\("#));
+static VALIDATED: LazyLock<Regex> = LazyLock::new(|| re(r#"\.startsWith\(\s*["'`]/["'`]\s*\).*\?|\b(?:isSafeUrl|isRelative\w*|isAllowed\w*|ALLOWED_\w+\.(?:has|includes))\("#));
+static STRINGIFY: LazyLock<Regex> = LazyLock::new(|| re(r"\breq(?:uest)?\.params\b|\bString\(|\.toString\(\)|\.trim\(\)|\.to(?:Lower|Upper)Case\(\)|\.normalize\(|^\s*`|\.slice\(|\.substring\("));
+static HTML_HINT: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)html|markup|render|template|page|view"));
 static PROMPT_VAR: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)prompt|system|instruction|persona"));
 
 fn source_re(lang: Lang) -> Option<&'static Regex> {
@@ -343,30 +348,17 @@ struct State {
     /// tainted variable -> (line it became tainted, description of origin)
     vars: HashMap<String, (usize, String)>,
     whole: HashSet<String>,
+    /// Tainted values already converted to strings (can't carry NoSQL operators).
+    stringy: HashSet<String>,
 }
 
 impl State {
-    fn var_re(&self, name: &str) -> Regex {
-        let n = regex::escape(name);
-        if self.lang == Php {
-            re(&format!(r"\${n}\b"))
-        } else {
-            re(&format!(r"(?:^|[^\w$.]){n}\b"))
-        }
+    fn new(lang: Lang) -> State {
+        State { lang, vars: HashMap::new(), whole: HashSet::new(), stringy: HashSet::new() }
     }
-    /// Returns a description of what makes `code` tainted, if anything.
-    fn taint_of(&self, code: &str) -> Option<(usize, String)> {
-        let code = remove_sanitized(code);
-        if let Some(m) = source_re(self.lang).and_then(|r| r.find(&code)) {
-            return Some((usize::MAX, format!("`{}`", m.as_str().trim_end_matches('('))));
-        }
-        let mut best: Option<(usize, String)> = None;
-        for (name, (line, _)) in &self.vars {
-            if self.var_re(name).is_match(&code) && best.as_ref().is_none_or(|b| *line < b.0) {
-                best = Some((*line, format!("`{name}`")));
-            }
-        }
-        best
+    /// Does `code` mention variable `name` (as a whole identifier, not a property `.name`)?
+    fn uses(&self, code: &str, name: &str) -> bool {
+        uses_var(code, name, self.lang == Php)
     }
 }
 
@@ -383,16 +375,635 @@ fn param_names(params: &str) -> Vec<String> {
     names
 }
 
+fn is_ident(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '$'
+}
+
+/// Whole-word occurrence of `w` in `text`.
+fn has_word(text: &str, w: &str) -> bool {
+    text.match_indices(w).any(|(i, _)| {
+        !text[..i].chars().next_back().is_some_and(is_ident) && !text[i + w.len()..].chars().next().is_some_and(is_ident)
+    })
+}
+
+/// Variable use: whole identifier, not preceded by '.' (property access); PHP variables need '$'.
+fn uses_var(code: &str, name: &str, php: bool) -> bool {
+    code.match_indices(name).any(|(i, _)| {
+        let before = code[..i].chars().next_back();
+        let after_ok = !code[i + name.len()..].chars().next().is_some_and(|c| c.is_alphanumeric() || c == '_');
+        let before_ok = if php { before == Some('$') } else { !before.is_some_and(|c| is_ident(c) || c == '.') };
+        // `{ name: value }` / `, name: value`: an object key, not a use of the variable.
+        let rest = code[i + name.len()..].trim_start();
+        let key = !php && rest.starts_with(':') && !rest.starts_with("::") && code[..i].trim_end().ends_with(['{', ',']);
+        before_ok && after_ok && !key
+    })
+}
+
+// ── Interprocedural (cross-file) summaries ──
+
+/// What a function does with its arguments, computed without knowing the callers.
+#[derive(Clone, Default)]
+pub struct FnSummary {
+    pub file: String,
+    #[allow(dead_code)]
+    pub params: Vec<String>,
+    /// (parameter index, file of the sink, hit at the sink)
+    pub sinks: Vec<(usize, String, Hit)>,
+    /// returns[i]: parameter i flows into the return value
+    pub returns: Vec<bool>,
+    /// the function returns request data by itself (e.g. `return req.query.next`)
+    pub returns_source: bool,
+}
+
+pub type Summaries = HashMap<String, Vec<FnSummary>>;
+
+/// Per-file context for one analysis pass.
+struct Ctx<'a> {
+    lang: Lang,
+    rel: &'a str,
+    mongo: bool,
+    summaries: &'a Summaries,
+    /// Summarized function names this file can call (imported or defined here).
+    callable: HashSet<String>,
+    /// Browser-side code (SSRF does not apply).
+    client: bool,
+}
+
+static SERVER_MARKERS: LazyLock<Regex> = LazyLock::new(|| {
+    re(r#"from\s+["'](?:express|fastify|hono|koa|next/server|@nestjs/[\w-]+|node:http|http|@remix-run/node)["']|require\(\s*["'](?:express|fastify|koa|http)["']|Deno\.serve|export\s+(?:async\s+)?function\s+(?:GET|POST|PUT|PATCH|DELETE|loader|action)\b|["']use server["']|onRequest\(|createServer\("#)
+});
+static CLIENT_DIRS: LazyLock<Regex> = LazyLock::new(|| re(r"(?:^|/)(?:components|hooks|contexts?|stores?)/"));
+
+static CALL: LazyLock<Regex> = LazyLock::new(|| re(r"([A-Za-z_$][\w$]*)\s*\("));
+
+/// Every call in `code` as (function name, text after the opening parenthesis), including calls
+/// nested inside other calls' arguments.
+fn calls(code: &str) -> Vec<(&str, &str)> {
+    CALL.captures_iter(code)
+        .filter(|c| {
+            let start = c.get(1).unwrap().start();
+            start == 0 || !code[..start].chars().next_back().is_some_and(|p| p.is_alphanumeric() || p == '_' || p == '$')
+        })
+        .map(|c| (c.get(1).unwrap().as_str(), &code[c.get(0).unwrap().end()..]))
+        .collect()
+}
+static RETURN_JS: LazyLock<Regex> = LazyLock::new(|| re(r"^\s*return\s+(.+?);?\s*$"));
+static RETURN_PY: LazyLock<Regex> = LazyLock::new(|| re(r"^\s*return\s+(.+)$"));
+static IMPORT_LINE: LazyLock<Regex> = LazyLock::new(|| re(r"^\s*import\b|\brequire\s*\(|^\s*from\s+\S+\s+import\b|^\s*(?:export\s+)?\{[^}]*\}\s*=\s*require"));
+static JS_DEF: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(([^)]*)\)|^\s*(?:export\s+)?(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(([^)]*)\)\s*(?::[^=]+)?=>\s*\{?\s*$|^\s*(?:export\s+)?(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?function\s*\(([^)]*)\)")
+});
+static PY_DEF_ANY: LazyLock<Regex> = LazyLock::new(|| re(r"^(\s*)(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\((.*)\)\s*(?:->.*)?:\s*$"));
+
+/// Top-level comma-separated arguments of a call, given the text right after "(".
+fn split_args(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let (mut depth, mut start) = (0i32, 0usize);
+    for (k, ch) in s.char_indices() {
+        match ch {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => {
+                if depth == 0 {
+                    if !s[start..k].trim().is_empty() {
+                        out.push(&s[start..k]);
+                    }
+                    return out;
+                }
+                depth -= 1;
+            }
+            ',' if depth == 0 => {
+                out.push(&s[start..k]);
+                start = k + 1;
+            }
+            _ => {}
+        }
+    }
+    if !s[start..].trim().is_empty() {
+        out.push(&s[start..]);
+    }
+    out
+}
+
+/// Positional parameter names (destructured parameters keep their slot as "_").
+fn positional_params(params: &str, lang: Lang) -> Vec<String> {
+    let mut v: Vec<String> = split_args(params)
+        .into_iter()
+        .map(|p| {
+            let p = p.trim().trim_start_matches("...").trim_start_matches('*');
+            if p.starts_with('{') || p.starts_with('[') {
+                return "_".to_string();
+            }
+            p.chars().take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '$').collect()
+        })
+        .collect();
+    if lang == Py && v.first().is_some_and(|f| f == "self" || f == "cls") {
+        v.remove(0);
+    }
+    v
+}
+
+/// (name, params, def line, last body line) of every function in a file.
+fn functions(f: &SourceFile, lines: &[&str]) -> Vec<(String, Vec<String>, usize, usize)> {
+    let mut out = Vec::new();
+    match f.lang {
+        Js => {
+            for (i, l) in lines.iter().enumerate() {
+                let Some(c) = JS_DEF.captures(l) else { continue };
+                let (name, params) = match (c.get(1), c.get(3), c.get(5)) {
+                    (Some(n), _, _) => (n.as_str(), c.get(2).map_or("", |m| m.as_str())),
+                    (_, Some(n), _) => (n.as_str(), c.get(4).map_or("", |m| m.as_str())),
+                    (_, _, Some(n)) => (n.as_str(), c.get(6).map_or("", |m| m.as_str())),
+                    _ => continue,
+                };
+                // Body ends where the braces opened on the definition line close again.
+                let mut depth = 0i32;
+                let mut opened = false;
+                let mut end = i;
+                for (j, l2) in lines.iter().enumerate().skip(i).take(400) {
+                    for ch in strip_strings(l2, Js).chars() {
+                        match ch {
+                            '{' => {
+                                depth += 1;
+                                opened = true;
+                            }
+                            '}' => depth -= 1,
+                            _ => {}
+                        }
+                    }
+                    end = j;
+                    if opened && depth <= 0 {
+                        break;
+                    }
+                }
+                if opened {
+                    out.push((name.to_string(), positional_params(params, Js), i, end));
+                }
+            }
+        }
+        Py => {
+            for (i, l) in lines.iter().enumerate() {
+                let Some(c) = PY_DEF_ANY.captures(l) else { continue };
+                let indent = c[1].len();
+                let mut end = i;
+                for (j, l2) in lines.iter().enumerate().skip(i + 1).take(400) {
+                    if l2.trim().is_empty() {
+                        continue;
+                    }
+                    if l2.len() - l2.trim_start().len() <= indent {
+                        break;
+                    }
+                    end = j;
+                }
+                out.push((c[2].to_string(), positional_params(&c[3], Py), i, end));
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+fn ctx_for<'a>(f: &'a SourceFile, summaries: &'a Summaries) -> Ctx<'a> {
+    let import_text: String = f.content.lines().filter(|l| IMPORT_LINE.is_match(l)).collect::<Vec<_>>().join("\n");
+    let callable = summaries
+        .iter()
+        .filter(|(name, defs)| {
+            defs.iter().any(|d| d.file == f.rel) || has_word(&import_text, name)
+        })
+        .map(|(n, _)| n.clone())
+        .collect();
+    let client = f.lang == Js
+        && !SERVER_MARKERS.is_match(&f.content)
+        && !f.rel.contains("pages/api/")
+        && (f.content.contains("\"use client\"") || f.content.contains("'use client'") || CLIENT_DIRS.is_match(&f.rel) || (f.rel.ends_with(".tsx") || f.rel.ends_with(".jsx")) && !f.rel.contains("app/"));
+    Ctx { lang: f.lang, rel: &f.rel, mongo: MONGO_FILE.is_match(&f.content), summaries, callable, client }
+}
+
+/// Is `code` tainted? Considers request sources, tainted variables and calls whose summary says
+/// the return value carries user input.
+fn taint_of(st: &State, cx: &Ctx, code: &str) -> Option<(usize, String)> {
+    let code = remove_sanitized(code);
+    if let Some(m) = source_re(st.lang).and_then(|r| r.find(&code)) {
+        return Some((usize::MAX, format!("`{}`", m.as_str().trim_end_matches('('))));
+    }
+    let mut best: Option<(usize, String)> = None;
+    for (name, (line, _)) in &st.vars {
+        if st.uses(&code, name) && best.as_ref().is_none_or(|b| *line < b.0) {
+            best = Some((*line, format!("`{name}`")));
+        }
+    }
+    if best.is_some() {
+        return best;
+    }
+    for (name, after) in calls(&code) {
+        if !cx.callable.contains(name) {
+            continue;
+        }
+        let args = split_args(after);
+        for d in cx.summaries.get(name).into_iter().flatten() {
+            if d.returns_source {
+                return Some((usize::MAX, format!("the value returned by `{name}()` (request data)")));
+            }
+            for (k, a) in args.iter().enumerate() {
+                if d.returns.get(k).copied().unwrap_or(false) {
+                    let mut st2 = State::new(st.lang);
+                    st2.vars = st.vars.clone();
+                    if let Some((line, what)) = taint_of_simple(&st2, a) {
+                        return Some((line, format!("{what} via `{name}()`")));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn taint_of_simple(st: &State, code: &str) -> Option<(usize, String)> {
+    let code = remove_sanitized(code);
+    if let Some(m) = source_re(st.lang).and_then(|r| r.find(&code)) {
+        return Some((usize::MAX, format!("`{}`", m.as_str().trim_end_matches('('))));
+    }
+    st.vars.iter().filter(|(n, _)| st.uses(&code, n)).map(|(n, (l, _))| (*l, format!("`{n}`"))).min_by_key(|x| x.0)
+}
+
+enum HostPart<'a> {
+    /// URL starts with literal text, so the host is fixed by the code.
+    Fixed,
+    /// URL starts with an interpolation; only this expression decides the host.
+    Expr(&'a str),
+    /// The whole argument is an expression.
+    Whole,
+}
+
+/// `arg` is string-stripped code: literal text is blanked but quotes and interpolations remain.
+fn host_part(arg: &str) -> HostPart<'_> {
+    let a = arg.strip_prefix('f').filter(|r| r.starts_with(['"', '\''])).unwrap_or(arg);
+    let mut chars = a.chars();
+    let Some(q) = chars.next().filter(|c| matches!(c, '"' | '\'' | '`')) else { return HostPart::Whole };
+    let rest = &a[q.len_utf8()..];
+    let open = if q == '`' { "${" } else { "{" };
+    if let Some(inner) = rest.strip_prefix(open) {
+        let end = inner.find('}').unwrap_or(inner.len());
+        return HostPart::Expr(&inner[..end]);
+    }
+    if rest.starts_with(q) {
+        return HostPart::Whole; // empty literal, e.g. "" + url
+    }
+    HostPart::Fixed
+}
+
+#[derive(Default)]
+struct StepOut {
+    hits: Vec<Hit>,
+    /// Hits located in another file (reached through a call).
+    remote: Vec<(String, Hit)>,
+    /// Taint of a `return` expression on this line.
+    returned: Option<(usize, String)>,
+}
+
+/// Analyses one line: sinks, calls into summarized functions, then assignments.
+fn step(st: &mut State, cx: &Ctx, i: usize, raw: &str) -> StepOut {
+    let lang = cx.lang;
+    let mut out = StepOut::default();
+    let code = strip_strings(raw, lang);
+
+    // ── sinks ──
+    for s in SINKS.iter().filter(|s| s.langs.contains(&lang)) {
+        // Sinks that identify the program by a string literal (e.g. spawn("sh", ...)) are matched on the raw line.
+        let m = match s.re.find(&code) {
+            Some(m) => m,
+            None if s.id.ends_with("-shell") && code.len() == raw.len() => match s.re.find(raw) {
+                Some(m) => m,
+                None => continue,
+            },
+            None => continue,
+        };
+        let after = &code[m.end()..];
+        let arg = if s.first_arg { first_arg(after) } else { after };
+        if s.id == "taint-xss-response" && !raw.contains('<') && !HTML_HINT.is_match(arg) {
+            continue; // res.send of plain data is JSON/text, not HTML
+        }
+        if s.id == "taint-xss-web-response" && !raw.contains("text/html") {
+            continue;
+        }
+        if s.id == "taint-cmdi-py" && arg.trim_start().starts_with('[') && !raw.contains("shell=True") {
+            continue; // argument list without a shell: no shell injection
+        }
+        let mut arg = arg;
+        if s.cat == Category::Ssrf {
+            if cx.client {
+                continue; // a browser fetch can't reach the server's internal network
+            }
+            // Only the part of the URL that decides the host matters.
+            match host_part(arg.trim_start()) {
+                HostPart::Fixed => continue,
+                HostPart::Expr(e) => arg = e,
+                HostPart::Whole => {}
+            }
+        }
+        if let Some((origin, what)) = taint_of(st, cx, arg) {
+            out.hits.push(hit_for(s.cat, s.sev, s.cwe, s.id, s.what, s.fix, s.example, i, origin, &what));
+        }
+    }
+    if lang == Js && cx.mongo {
+        if let Some(m) = NOSQL_SINK.find(&code) {
+            let arg = first_arg(&code[m.end()..]);
+            let only_strings = source_re(lang).is_none_or(|r| r.find_iter(arg).all(|m| m.as_str().contains("params")))
+                && st.vars.keys().filter(|v| st.uses(arg, v)).all(|v| st.stringy.contains(v));
+            if arg.trim_start().starts_with('{') && !only_strings {
+                if let Some((origin, what)) = taint_of(st, cx, arg) {
+                    out.hits.push(hit_for(
+                        Category::NoSqlInjection, Severity::High, "CWE-943", "taint-nosql", "a MongoDB query object",
+                        "Cast every value to the expected type (String(...)) or validate with a schema so objects like {\"$ne\": null} are rejected.",
+                        "User.findOne({ email: String(req.body.email) })", i, origin, &what,
+                    ));
+                }
+            }
+        }
+    }
+    if let Some(m) = ORM_WRITE.find(&code) {
+        let args = &code[m.end()..];
+        let inline = WHOLE_INLINE.find(first_arg(args)).map(|x| x.as_str().to_string());
+        if let Some(w) = st.whole.iter().find(|w| st.uses(args, w)).cloned().or(inline) {
+            out.hits.push(Hit {
+                line: i,
+                cat: Category::MassAssignment,
+                sev: Severity::High,
+                cwe: "CWE-915",
+                rule_id: "taint-mass-assignment",
+                title: "Mass assignment: the whole request object is written to the database".into(),
+                desc: format!("`{w}` holds the complete request body/form and is passed straight into a database write. An attacker can add fields you never meant to accept, such as role: \"admin\", isPaid: true or another user's id."),
+                fix: "Pick the allowed fields explicitly (or validate with a schema that strips unknown keys) before writing.",
+                example: "const { name, bio } = schema.parse(Object.fromEntries(formData));\nawait prisma.user.update({ where: { id: session.user.id }, data: { name, bio } });",
+            });
+        }
+    }
+
+    // ── calls into summarized functions: user input passed as an argument that reaches a sink ──
+    for (name, after) in calls(&code) {
+        if !cx.callable.contains(name) {
+            continue;
+        }
+        let args = split_args(after);
+        for d in cx.summaries.get(name).into_iter().flatten() {
+            for (k, sink_file, h) in &d.sinks {
+                let Some(arg) = args.get(*k) else { continue };
+                if h.rule_id == "taint-mass-assignment" {
+                    // Only a whole request object (not a single field) makes this mass assignment.
+                    let whole = st.whole.iter().any(|w| st.uses(arg, w)) || WHOLE_INLINE.is_match(arg);
+                    if !whole {
+                        continue;
+                    }
+                }
+                let Some((origin, what)) = taint_of(st, cx, arg) else { continue };
+                let from = if origin == usize::MAX || origin == i { String::new() } else { format!(" (from line {})", origin + 1) };
+                let mut h2 = h.clone();
+                h2.desc = format!(
+                    "Cross-file data-flow: {what}{from} in {}:{} is passed to `{name}()` as argument {}, and that value reaches this line without validation. {}",
+                    cx.rel,
+                    i + 1,
+                    k + 1,
+                    h.title
+                );
+                if sink_file == cx.rel {
+                    out.hits.push(h2);
+                } else {
+                    out.remote.push((sink_file.clone(), h2));
+                }
+            }
+        }
+    }
+
+    // ── return value ──
+    let ret = if lang == Py { RETURN_PY.captures(raw) } else { RETURN_JS.captures(raw) };
+    if let Some(c) = ret {
+        out.returned = taint_of(st, cx, &strip_strings(&c[1], lang));
+    }
+
+    // ── assignments (propagate or clear taint) ──
+    let mut assigned: Vec<(String, String)> = Vec::new();
+    let mut destructured = false;
+    match lang {
+        Js => {
+            if let Some(c) = JS_DESTRUCT.captures(raw) {
+                destructured = true;
+                for part in c[1].split(',') {
+                    let part = part.split('=').next().unwrap_or("");
+                    let name = part.rsplit(':').next().unwrap_or("").trim().trim_start_matches("...");
+                    if !name.is_empty() {
+                        assigned.push((name.to_string(), c[2].to_string()));
+                    }
+                }
+            } else if let Some(c) = JS_ASSIGN.captures(raw).or_else(|| JS_REASSIGN.captures(raw)) {
+                assigned.push((c[1].to_string(), c[2].to_string()));
+            }
+        }
+        Py => {
+            if let Some(c) = PY_ASSIGN.captures(raw) {
+                assigned.push((c[1].to_string(), c[2].to_string()));
+            }
+        }
+        Php => {
+            if let Some(c) = PHP_ASSIGN.captures(raw) {
+                assigned.push((c[1].to_string(), c[2].to_string()));
+            }
+        }
+        Go => {
+            if let Some(c) = GO_ASSIGN.captures(raw) {
+                assigned.push((c[1].to_string(), c[2].to_string()));
+            }
+        }
+        Ruby => {
+            if let Some(c) = RUBY_ASSIGN.captures(raw) {
+                assigned.push((c[1].to_string(), c[2].to_string()));
+            }
+        }
+        Java => {
+            if let Some(c) = JAVA_ASSIGN.captures(raw) {
+                assigned.push((c[1].to_string(), c[2].to_string()));
+            }
+        }
+        _ => {}
+    }
+    for (name, rhs) in assigned {
+        if matches!(name.as_str(), "const" | "let" | "var" | "return" | "if" | "else") {
+            continue;
+        }
+        let rhs_code = strip_strings(&rhs, lang);
+        let validated = VALIDATED.is_match(&rhs);
+        match taint_of(st, cx, &rhs_code).filter(|_| !validated) {
+            Some((origin, what)) => {
+                // Prompt built from user input
+                if PROMPT_VAR.is_match(&name) && (rhs.contains('"') || rhs.contains('\'') || rhs.contains('`')) {
+                    out.hits.push(Hit {
+                        line: i,
+                        cat: Category::AiLlm,
+                        sev: Severity::High,
+                        cwe: "CWE-1427",
+                        rule_id: "taint-prompt-injection",
+                        title: "Prompt injection: user input is mixed into the system prompt".into(),
+                        desc: format!("{what} is concatenated into `{name}`. Whatever the user types becomes part of your instructions, so they can override them (\"ignore previous instructions…\"), leak the prompt or abuse tools."),
+                        fix: "Keep the system prompt constant. Put user content only in a separate user message, and treat model output as untrusted.",
+                        example: "messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: message }]",
+                    });
+                }
+                let origin_line = if origin == usize::MAX { i } else { origin };
+                st.vars.insert(name.clone(), (origin_line, what));
+                if STRINGIFY.is_match(&rhs) {
+                    st.stringy.insert(name.clone());
+                } else {
+                    st.stringy.remove(&name);
+                }
+                if !destructured && WHOLE_OBJ.is_match(&rhs) {
+                    st.whole.insert(name);
+                }
+            }
+            None => {
+                st.vars.remove(&name);
+                st.whole.remove(&name);
+            }
+        }
+    }
+    out
+}
+
+/// Summaries for every function in the project, refined over a few rounds so chains
+/// (route -> service -> repository) are followed.
+pub fn summarize(files: &[SourceFile]) -> Summaries {
+    let defs: Vec<(usize, Vec<(String, Vec<String>, usize, usize)>)> = files
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| matches!(f.lang, Js | Py))
+        .map(|(i, f)| {
+            let lines: Vec<&str> = f.content.lines().collect();
+            (i, functions(f, &lines))
+        })
+        .filter(|(_, d)| !d.is_empty())
+        .collect();
+    let mut summaries: Summaries = HashMap::new();
+    for _round in 0..3 {
+        let mut next: Summaries = HashMap::new();
+        for (fi, fns) in &defs {
+            let f = &files[*fi];
+            let lines: Vec<&str> = f.content.lines().collect();
+            let cx = ctx_for(f, &summaries);
+            for (name, params, start, end) in fns {
+                if params.len() > 8 || end - start > 400 {
+                    continue;
+                }
+                let mut sum = FnSummary { file: f.rel.clone(), params: params.clone(), returns: vec![false; params.len()], ..Default::default() };
+                let body = |st: &mut State, mut on: Box<dyn FnMut(StepOut) + '_>| {
+                    for (i, raw) in lines.iter().enumerate().take(end + 1).skip(start + 1) {
+                        if raw.len() > 2000 || f.lang.is_comment(raw.trim_start()) {
+                            continue;
+                        }
+                        on(step(st, &cx, i, raw));
+                    }
+                };
+                // Does it return request data on its own?
+                let mut st = State::new(f.lang);
+                let mut rs = false;
+                body(&mut st, Box::new(|o| rs |= o.returned.is_some()));
+                sum.returns_source = rs;
+                // Each parameter on its own.
+                for (k, p) in params.iter().enumerate() {
+                    if p == "_" || p.is_empty() {
+                        continue;
+                    }
+                    let mut st = State::new(f.lang);
+                    st.vars.insert(p.clone(), (*start, format!("`{p}`")));
+                    st.whole.insert(p.clone());
+                    let mut sinks = Vec::new();
+                    let mut returns = false;
+                    body(
+                        &mut st,
+                        Box::new(|o| {
+                            returns |= o.returned.is_some();
+                            sinks.extend(o.hits.into_iter().map(|h| (f.rel.clone(), h)));
+                            sinks.extend(o.remote);
+                        }),
+                    );
+                    sum.returns[k] = returns;
+                    sum.sinks.extend(sinks.into_iter().map(|(file, h)| (k, file, h)));
+                }
+                if sum.returns_source || sum.returns.iter().any(|x| *x) || !sum.sinks.is_empty() {
+                    next.entry(name.clone()).or_default().push(sum);
+                }
+            }
+        }
+        summaries = next;
+    }
+    summaries
+}
+
+/// Taint analysis for the whole project. Result is indexed like `files`; hits reached through
+/// calls are attributed to the file that contains the sink.
+/// Auth enforced in Next.js middleware, and the path prefixes it covers (empty = everything).
+#[derive(Default, Clone)]
+pub struct Middleware {
+    pub auth: bool,
+    pub prefixes: Vec<String>,
+}
+
+static MW_FILE: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:src/)?middleware\.[jt]s$"));
+static MW_PATH: LazyLock<Regex> = LazyLock::new(|| re(r#"["'](/[^"'\s]*)["']"#));
+static PUBLIC_ROUTE: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?i)contact|feedback|newsletter|subscribe|waitlist|sign-?up|register|login|logout|sign-?in|auth|webhook|cron|health|track|analytics|/og|unsubscribe|forgot|reset|verify|callback|public|views?|likes?|clicks?|votes?|reactions?|impressions?|share")
+});
+
+fn middleware_of(files: &[SourceFile]) -> Middleware {
+    let Some(f) = files.iter().find(|f| MW_FILE.is_match(&f.rel)) else { return Middleware::default() };
+    let auth = AUTH_CHECK.is_match(&f.content) || (f.content.contains("redirect") && f.content.to_lowercase().contains("login"));
+    let prefixes = if f.content.contains("matcher") {
+        MW_PATH.captures_iter(&f.content).map(|c| c[1].split([':', '(', '*']).next().unwrap_or("").trim_end_matches('/').to_string()).collect()
+    } else {
+        Vec::new()
+    };
+    Middleware { auth, prefixes }
+}
+
+/// URL path of a Next.js route file, e.g. app/(admin)/api/users/route.ts -> /api/users
+fn route_path(rel: &str) -> String {
+    let p = rel.split("app/").nth(1).or_else(|| rel.split("pages/").nth(1)).unwrap_or(rel);
+    let p = p.trim_end_matches(|c| c != '/').trim_end_matches('/');
+    let segs: Vec<&str> = p.split('/').filter(|s| !(s.starts_with('(') && s.ends_with(')'))).collect();
+    format!("/{}", segs.join("/"))
+}
+
+pub fn trace_all(files: &[SourceFile]) -> Vec<Vec<Hit>> {
+    let summaries = summarize(files);
+    let mw = middleware_of(files);
+    let index: HashMap<&str, usize> = files.iter().enumerate().map(|(i, f)| (f.rel.as_str(), i)).collect();
+    let mut out: Vec<Vec<Hit>> = vec![Vec::new(); files.len()];
+    for (fi, f) in files.iter().enumerate() {
+        let (local, remote) = trace_file(f, &summaries, &mw);
+        out[fi].extend(local);
+        for (file, h) in remote {
+            if let Some(&ti) = index.get(file.as_str()) {
+                out[ti].push(h);
+            }
+        }
+    }
+    out
+}
+
+#[allow(dead_code)]
 pub fn trace(f: &SourceFile) -> Vec<Hit> {
+    trace_file(f, &HashMap::new(), &Middleware::default()).0
+}
+
+fn trace_file(f: &SourceFile, summaries: &Summaries, mw: &Middleware) -> (Vec<Hit>, Vec<(String, Hit)>) {
     let lang = f.lang;
     if source_re(lang).is_none() {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let lines: Vec<&str> = f.content.lines().collect();
     let use_server = lines.iter().take(5).any(|l| l.trim().trim_end_matches(';') == "\"use server\"" || l.trim().trim_end_matches(';') == "'use server'");
     let next_handler = lang == Js && (f.content.contains("{ params }") || f.content.contains("{ searchParams }"));
-    let mongo = MONGO_FILE.is_match(&f.content);
-    let mut st = State { lang, vars: HashMap::new(), whole: HashSet::new() };
+    // tRPC procedures: `input` is client data; with z.any()/z.unknown()/z.record() it is an unchecked whole object.
+    let trpc = lang == Js && f.content.contains("Procedure") && f.content.contains(".input(");
+    let trpc_whole = trpc && (f.content.contains("z.any()") || f.content.contains("z.unknown()") || f.content.contains("z.record("));
+    let cx = ctx_for(f, summaries);
+    let mut st = State::new(lang);
     let seed = |st: &mut State, line: usize| {
         st.vars.clear();
         st.whole.clear();
@@ -401,9 +1012,16 @@ pub fn trace(f: &SourceFile) -> Vec<Hit> {
                 st.vars.insert(n.to_string(), (line, format!("the route's `{n}`")));
             }
         }
+        if trpc {
+            st.vars.insert("input".into(), (line, "the tRPC procedure `input`".into()));
+            if trpc_whole {
+                st.whole.insert("input".into());
+            }
+        }
     };
     seed(&mut st, 0);
     let mut hits: Vec<Hit> = Vec::new();
+    let mut remote: Vec<(String, Hit)> = Vec::new();
     let mut pending_route = false;
 
     for (i, raw) in lines.iter().enumerate() {
@@ -455,146 +1073,12 @@ pub fn trace(f: &SourceFile) -> Vec<Hit> {
                 }
             }
         }
-
-        let code = strip_strings(raw, lang);
-
-        // ── sinks ──
-        for s in SINKS.iter().filter(|s| s.langs.contains(&lang)) {
-            // Sinks that identify the program by a string literal (e.g. spawn("sh", ...)) are matched on the raw line.
-            let m = match s.re.find(&code) {
-                Some(m) => m,
-                None if s.id.ends_with("-shell") && code.len() == raw.len() => match s.re.find(raw) {
-                    Some(m) => m,
-                    None => continue,
-                },
-                None => continue,
-            };
-            let after = &code[m.end()..];
-            let arg = if s.first_arg { first_arg(after) } else { after };
-            if s.id == "taint-xss-response" && !raw.contains('<') {
-                continue; // res.send of plain data is JSON/text, not HTML
-            }
-            if s.id == "taint-cmdi-py" && arg.trim_start().starts_with('[') && !raw.contains("shell=True") {
-                continue; // argument list without a shell: no shell injection
-            }
-            if let Some((origin, what)) = st.taint_of(arg) {
-                hits.push(hit_for(s.cat, s.sev, s.cwe, s.id, s.what, s.fix, s.example, i, origin, &what));
-            }
-        }
-        if lang == Js && mongo {
-            if let Some(m) = NOSQL_SINK.find(&code) {
-                let arg = first_arg(&code[m.end()..]);
-                if arg.trim_start().starts_with('{') {
-                    if let Some((origin, what)) = st.taint_of(arg) {
-                        hits.push(hit_for(
-                            Category::NoSqlInjection, Severity::High, "CWE-943", "taint-nosql", "a MongoDB query object",
-                            "Cast every value to the expected type (String(...)) or validate with a schema so objects like {\"$ne\": null} are rejected.",
-                            "User.findOne({ email: String(req.body.email) })", i, origin, &what,
-                        ));
-                    }
-                }
-            }
-        }
-        if let Some(m) = ORM_WRITE.find(&code) {
-            let args = &code[m.end()..];
-            let inline = WHOLE_INLINE.find(first_arg(args)).map(|x| x.as_str().to_string());
-            if let Some(w) = st.whole.iter().find(|w| st.var_re(w).is_match(args)).cloned().or(inline) {
-                hits.push(Hit {
-                    line: i,
-                    cat: Category::MassAssignment,
-                    sev: Severity::High,
-                    cwe: "CWE-915",
-                    rule_id: "taint-mass-assignment",
-                    title: "Mass assignment: the whole request object is written to the database".into(),
-                    desc: format!("`{w}` holds the complete request body/form and is passed straight into a database write. An attacker can add fields you never meant to accept, such as role: \"admin\", isPaid: true or another user's id."),
-                    fix: "Pick the allowed fields explicitly (or validate with a schema that strips unknown keys) before writing.",
-                    example: "const { name, bio } = schema.parse(Object.fromEntries(formData));\nawait prisma.user.update({ where: { id: session.user.id }, data: { name, bio } });",
-                });
-            }
-        }
-
-        // ── assignments (propagate or clear taint) ──
-        let mut assigned: Vec<(String, String)> = Vec::new();
-        let mut destructured = false;
-        match lang {
-            Js => {
-                if let Some(c) = JS_DESTRUCT.captures(raw) {
-                    destructured = true;
-                    for part in c[1].split(',') {
-                        let part = part.split('=').next().unwrap_or("");
-                        let name = part.rsplit(':').next().unwrap_or("").trim().trim_start_matches("...");
-                        if !name.is_empty() {
-                            assigned.push((name.to_string(), c[2].to_string()));
-                        }
-                    }
-                } else if let Some(c) = JS_ASSIGN.captures(raw).or_else(|| JS_REASSIGN.captures(raw)) {
-                    assigned.push((c[1].to_string(), c[2].to_string()));
-                }
-            }
-            Py => {
-                if let Some(c) = PY_ASSIGN.captures(raw) {
-                    assigned.push((c[1].to_string(), c[2].to_string()));
-                }
-            }
-            Php => {
-                if let Some(c) = PHP_ASSIGN.captures(raw) {
-                    assigned.push((c[1].to_string(), c[2].to_string()));
-                }
-            }
-            Go => {
-                if let Some(c) = GO_ASSIGN.captures(raw) {
-                    assigned.push((c[1].to_string(), c[2].to_string()));
-                }
-            }
-            Ruby => {
-                if let Some(c) = RUBY_ASSIGN.captures(raw) {
-                    assigned.push((c[1].to_string(), c[2].to_string()));
-                }
-            }
-            Java => {
-                if let Some(c) = JAVA_ASSIGN.captures(raw) {
-                    assigned.push((c[1].to_string(), c[2].to_string()));
-                }
-            }
-            _ => {}
-        }
-        for (name, rhs) in assigned {
-            if matches!(name.as_str(), "const" | "let" | "var" | "return" | "if" | "else") {
-                continue;
-            }
-            let rhs_code = strip_strings(&rhs, lang);
-            let validated = VALIDATED.is_match(&rhs);
-            match st.taint_of(&rhs_code).filter(|_| !validated) {
-                Some((origin, what)) => {
-                    // Prompt built from user input
-                    if PROMPT_VAR.is_match(&name) && (rhs.contains('"') || rhs.contains('\'') || rhs.contains('`')) {
-                        hits.push(Hit {
-                            line: i,
-                            cat: Category::AiLlm,
-                            sev: Severity::High,
-                            cwe: "CWE-1427",
-                            rule_id: "taint-prompt-injection",
-                            title: "Prompt injection: user input is mixed into the system prompt".into(),
-                            desc: format!("{what} is concatenated into `{name}`. Whatever the user types becomes part of your instructions, so they can override them (\"ignore previous instructions…\"), leak the prompt or abuse tools."),
-                            fix: "Keep the system prompt constant. Put user content only in a separate user message, and treat model output as untrusted.",
-                            example: "messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: message }]",
-                        });
-                    }
-                    let origin_line = if origin == usize::MAX { i } else { origin };
-                    st.vars.insert(name.clone(), (origin_line, what));
-                    if !destructured && WHOLE_OBJ.is_match(&rhs) {
-                        st.whole.insert(name);
-                    }
-                }
-                None => {
-                    st.vars.remove(&name);
-                    st.whole.remove(&name);
-                }
-            }
-        }
+        let o = step(&mut st, &cx, i, raw);
+        hits.extend(o.hits);
+        remote.extend(o.remote);
     }
-    hits.extend(file_checks(f, &lines, use_server));
-    hits
+    hits.extend(file_checks(f, &lines, use_server, mw));
+    (hits, remote)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -634,12 +1118,14 @@ static PRIVILEGED_OP: LazyLock<Regex> = LazyLock::new(|| {
     re(r"\bauth\.admin\.|setCustomUserClaims|admin\.auth\(\)\.(?:delete|update|create)|\.(?:insert|update|upsert|delete)\s*\(|\.(?:set|update|delete|add)\s*\(\s*\{?|firestore\(\)\.|\bservice_role\b|SERVICE_ROLE")
 });
 
-fn file_checks(f: &SourceFile, lines: &[&str], use_server: bool) -> Vec<Hit> {
+fn file_checks(f: &SourceFile, lines: &[&str], use_server: bool, mw: &Middleware) -> Vec<Hit> {
     let mut out = Vec::new();
     if f.lang != Js {
         return out;
     }
     let has_auth = AUTH_CHECK.is_match(&f.content);
+    let path = route_path(&f.rel);
+    let mw_covers = mw.auth && (mw.prefixes.is_empty() || mw.prefixes.iter().any(|p| !p.is_empty() && path.starts_with(p.as_str())));
     if NEXT_ROUTE_FILE.is_match(&f.rel) {
         let is_webhook = WEBHOOK_HINT.is_match(&f.rel) || WEBHOOK_HINT.is_match(&f.content);
         for (i, l) in lines.iter().enumerate() {
@@ -659,7 +1145,7 @@ fn file_checks(f: &SourceFile, lines: &[&str], use_server: bool) -> Vec<Hit> {
                         example: "const sig = req.headers.get('stripe-signature')!;\nconst event = stripe.webhooks.constructEvent(await req.text(), sig, process.env.STRIPE_WEBHOOK_SECRET!);",
                     });
                 }
-            } else if !has_auth {
+            } else if !has_auth && !mw_covers && !PUBLIC_ROUTE.is_match(&path) {
                 out.push(Hit {
                     line: i,
                     cat: Category::AccessControl,

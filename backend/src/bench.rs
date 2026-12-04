@@ -100,10 +100,11 @@ mod tests {
         assert!(s.false_positives.is_empty(), "false positives: {:?}", s.false_positives);
     }
 
-    /// Holdout: written separately to measure generalization; reported, no threshold.
+    /// Holdouts: written separately to measure generalization; reported, no threshold.
     #[test]
     fn benchmark_holdout() {
         report("Holdout", &super::run("holdout-ai-app", false));
+        report("Holdout 2", &super::run("holdout2-ai-app", false));
     }
 }
 
@@ -127,5 +128,30 @@ mod adhoc {
                 }
             }
         }
+    }
+}
+
+/// Ad-hoc: `SCAN_ROOT=dir cargo test --release scan_many -- --ignored --nocapture` scans every
+/// sub-folder and writes .cache/t/realscan.json for review.
+#[cfg(test)]
+mod many {
+    #[test]
+    #[ignore]
+    fn scan_many() {
+        let root = std::env::var("SCAN_ROOT").expect("set SCAN_ROOT");
+        let mut out = Vec::new();
+        let mut dirs: Vec<_> = std::fs::read_dir(&root).unwrap().flatten().filter(|e| e.path().is_dir()).collect();
+        dirs.sort_by_key(|e| e.file_name());
+        for d in dirs {
+            let t = std::time::Instant::now();
+            let files = crate::scanner::index(&d.path()).unwrap_or_default();
+            let fw = crate::scanner::detect_frameworks(&files);
+            let a = crate::scanner::analyze(&files, &fw, &|_, _| {}, false);
+            let lines: usize = files.iter().map(|f| f.content.lines().count()).sum();
+            println!("{:<55} files {:>4} lines {:>6} findings {:>3} {:>5}ms", d.file_name().to_string_lossy(), files.len(), lines, a.findings.len(), t.elapsed().as_millis());
+            let f: Vec<_> = a.findings.iter().map(|f| serde_json::json!({"repo": d.file_name().to_string_lossy(), "rule": f.rule_id, "sev": f.severity, "cat": f.category, "title": f.title, "file": f.file, "line": f.line, "snippet": f.snippet.chars().take(160).collect::<String>()})).collect();
+            out.extend(f);
+        }
+        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/../.cache/t/realscan.json"), serde_json::to_string_pretty(&out).unwrap()).unwrap();
     }
 }

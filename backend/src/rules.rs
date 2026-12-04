@@ -551,7 +551,7 @@ fn build_rules() -> Vec<Rule> {
 
         // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ XSS Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
         rule("xss-react-dangerously", Xss, Medium, "CWE-79", JS, "dangerouslySetInnerHTML used", r"dangerouslySetInnerHTML\s*=\s*\{")
-            .ex(r"(?i)DOMPurify|sanitize")
+            .ex(r"(?i)DOMPurify|sanitize|__html:\s*JSON\.stringify")
             .d("Raw HTML rendered with dangerouslySetInnerHTML runs any injected <script>/event handlers.", "Render text normally, or sanitize with DOMPurify first.",
                "<div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }} />"),
         rule("xss-innerhtml", Xss, Medium, "CWE-79", JS, "Assignment to innerHTML/outerHTML", r"\.(innerHTML|outerHTML)\s*\+?=[^=]")
@@ -584,12 +584,6 @@ fn build_rules() -> Vec<Rule> {
             .d("html_safe/raw disable Rails escaping.", "Use sanitize() or plain output.", "<%= sanitize(@comment.body) %>"),
         rule("xss-javascript-url", Xss, Medium, "CWE-79", WEB, "javascript: URL in href", r#"(?i)href\s*=\s*\{?\s*["'`]\s*javascript:"#)
             .d("javascript: URLs execute code and are often combined with user input.", "Use an onClick handler and validate URLs to http(s) only.", "<button onClick={handle}>Go</button>"),
-        rule("xss-target-blank", Xss, Low, "CWE-1022", WEB, "target=_blank without rel=noopener (tabnabbing)", r#"target\s*=\s*\{?\s*["']_blank["']"#)
-            .ex(r"noopener|noreferrer")
-            .auto(r#"(target\s*=\s*\{?\s*["']_blank["']\}?)"#, r#"${1} rel="noopener noreferrer""#)
-            .d("A page opened with target=_blank can redirect the original tab (reverse tabnabbing) in older browsers.", "Add rel=\"noopener noreferrer\".", r#"<a href={url} target="_blank" rel="noopener noreferrer">"#),
-
-        // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Command Injection Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
         rule("cmdi-js-exec", CommandInjection, Critical, "CWE-78", JS, "Shell command built from dynamic input", r#"\b(exec|execSync)\s*\(\s*(`[^`]*\$\{|["'][^"']*["']\s*\+|[\w.]*req\.)"#)
             .d("child_process.exec runs a shell. Interpolated input like `; rm -rf /` executes arbitrary commands on your server.",
                "Use execFile/spawn with an argument array (no shell) and validate input against an allow-list.",
@@ -601,6 +595,7 @@ fn build_rules() -> Vec<Rule> {
             .d("os.system/os.popen run commands through the shell; any user input in the string is injectable.",
                "Use subprocess.run([...]) with a list and shell=False.", r#"subprocess.run(["ls", path], check=True)"#),
         rule("cmdi-py-shell-true", CommandInjection, High, "CWE-78", PY, "subprocess with shell=True", r"subprocess\.\w+\s*\(.*shell\s*=\s*True")
+            .ex(r#"subprocess\.\w+\s*\(\s*["'][^"'{}%]*["']\s*,"#)
             .d("shell=True passes the command through /bin/sh, enabling injection.", "Pass a list of arguments and drop shell=True.", r#"subprocess.run(["ping", "-c", "1", host])"#),
         rule("cmdi-php", CommandInjection, Critical, "CWE-78", PHP, "Shell execution with request data (PHP)", r"(?i)\b(system|exec|shell_exec|passthru|popen|proc_open)\s*\(.*\$_(GET|POST|REQUEST|COOKIE)")
             .d("Request data is passed to a shell function: direct remote command execution.", "Avoid shell calls; if unavoidable use escapeshellarg() and an allow-list.", "system('ping -c 1 ' . escapeshellarg($host));"),
@@ -714,6 +709,7 @@ fn build_rules() -> Vec<Rule> {
 
         // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Deserialization Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
         rule("deser-pickle", Deserialization, High, "CWE-502", PY, "pickle/dill/shelve deserialization", r"\b(pickle|cPickle|dill|shelve|joblib)\.(loads?|open)\s*\(")
+            .ex(r#"\.(?:loads?|open)\s*\(\s*(?:[A-Z][A-Z0-9_]*\s*[,)]|["'][^"']*["']|open\(\s*(?:[A-Z][A-Z0-9_]*|["'][^"']*["']))"#)
             .d("Unpickling untrusted data executes arbitrary code.", "Use JSON for untrusted data.", "data = json.loads(raw)"),
         rule("deser-yaml-load", Deserialization, High, "CWE-502", PY, "yaml.load without SafeLoader", r"\byaml\.load\s*\(")
             .ex(r"SafeLoader|CSafeLoader|safe_load")
@@ -770,8 +766,11 @@ fn build_rules() -> Vec<Rule> {
         rule("ac-supabase-rls-disabled", AccessControl, High, "CWE-284", SQLF, "Row Level Security disabled", r"(?i)disable\s+row\s+level\s+security")
             .auto(r"(?i)disable(\s+row\s+level\s+security)", "enable${1}")
             .d("Without RLS, the public anon key can read/modify every row in the table.", "Enable RLS and add per-user policies.", "alter table profiles enable row level security;"),
-        rule("ac-supabase-policy-true", AccessControl, High, "CWE-284", SQLF, "RLS policy allows everyone", r"(?i)using\s*\(\s*true\s*\)|with\s+check\s*\(\s*true\s*\)")
-            .d("A policy of `true` gives every visitor access, which defeats RLS.", "Restrict to the owner.", "using (auth.uid() = user_id)"),
+        rule("ac-supabase-policy-true", AccessControl, High, "CWE-284", SQLF, "RLS policy lets anyone write or change rows", r"(?i)using\s*\(\s*true\s*\)|with\s+check\s*\(\s*true\s*\)")
+            .ex(r"(?i)\bfor\s+select\b")
+            .d("A policy of `true` for insert/update/delete (or all commands) lets every visitor with your public key create, change or delete rows.", "Restrict writes to the owner.", "create policy \"own rows\" on profiles for update using (auth.uid() = user_id);"),
+        rule("ac-supabase-public-read", AccessControl, Low, "CWE-284", SQLF, "Table is readable by everyone (public select policy)", r"(?i)\bfor\s+select\b.*using\s*\(\s*true\s*\)")
+            .d("Anyone can read every row of this table. That's fine for public content (blog posts, products) but a leak for anything personal.", "If the table holds private data, restrict reads to the owner.", "create policy \"own rows\" on orders for select using (auth.uid() = user_id);"),
         rule("ac-idor", AccessControl, Low, "CWE-639", CODE, "Object fetched by ID from request (check ownership)", r"(findById|findByPk|findUnique|get_object_or_404|objects\.get)\s*\(.*(req\.params|req\.query|request\.args|kwargs\[)")
             .d("If ownership isn't checked, users can access others' records by changing the ID (IDOR).", "Filter by both id AND the current user's id.", "Order.findOne({ _id: req.params.id, userId: req.user.id })"),
 
@@ -819,7 +818,9 @@ fn build_rules() -> Vec<Rule> {
             .d("Data sent over plain HTTP can be read and modified in transit.", "Use HTTPS.", "fetch('https://api.example.com')"),
 
         // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Misconfiguration Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
-        rule("misconfig-cors-wildcard", Misconfig, Medium, "CWE-942", CODE_CFG, "CORS allows any origin", r#"(?i)Access-Control-Allow-Origin["']?\s*[,:]\s*["']\*["']|origin\s*:\s*["']\*["']|origin\s*:\s*true\b|CORS_ORIGIN_ALLOW_ALL\s*=\s*True|CORS_ALLOW_ALL_ORIGINS\s*=\s*True|allow_origins\s*=\s*\[\s*["']\*["']|@CrossOrigin\s*\(\s*(origins\s*=\s*)?"\*"|AllowAnyOrigin\s*\(\s*\)"#)
+        rule("misconfig-cors-reflect", Misconfig, High, "CWE-942", JS, "CORS reflects any origin (origin: true)", r"\borigin\s*:\s*true\b")
+            .d("origin: true echoes back whatever site is calling. With credentials, any website can make logged-in requests and read the responses.", "Allow-list your own frontend origins.", "cors({ origin: ['https://app.example.com'], credentials: true })"),
+        rule("misconfig-cors-wildcard", Misconfig, Low, "CWE-942", CODE_CFG, "CORS allows any origin", r#"(?i)Access-Control-Allow-Origin["']?\s*[,:]\s*["']\*["']|\borigin\s*:\s*["']\*["']|CORS_ORIGIN_ALLOW_ALL\s*=\s*True|CORS_ALLOW_ALL_ORIGINS\s*=\s*True|allow_origins\s*=\s*\[\s*["']\*["']|@CrossOrigin\s*\(\s*(origins\s*=\s*)?"\*"|AllowAnyOrigin\s*\(\s*\)"#)
             .d("Any website can call your API from a visitor's browser. Combined with credentials this leaks user data.", "Allow-list your frontend origins.", "cors({ origin: ['https://app.example.com'], credentials: true })"),
         rule("misconfig-cors-default", Misconfig, Medium, "CWE-942", JS, "cors() with default (allow all) config", r"\bcors\s*\(\s*\)")
             .auto(r"\bcors\s*\(\s*\)", "cors({ origin: process.env.ALLOWED_ORIGIN })")
@@ -894,14 +895,14 @@ fn build_rules() -> Vec<Rule> {
             .d("User-controlled regex patterns can hang the event loop (ReDoS) and match unintended data.", "Escape input before building a RegExp.", "new RegExp(escapeRegExp(term), 'i')"),
         rule("redos-regex-injection-py", Redos, High, "CWE-1333", PY, "Regex built from request input", r"re\.(compile|match|search|findall|sub|fullmatch)\s*\(\s*request\.")
             .d("User-controlled regex enables ReDoS.", "Use re.escape().", "re.search(re.escape(term), text)"),
-        rule("redos-nested-quantifier", Redos, Medium, "CWE-1333", JS_PY, "Regex with nested quantifiers (catastrophic backtracking)", r"\([^()]*[+*]\)[+*{]")
+        rule("redos-nested-quantifier", Redos, Medium, "CWE-1333", JS_PY, "Regex with nested quantifiers (catastrophic backtracking)", r"(?:RegExp\(|re\.(?:compile|match|search|fullmatch|sub|findall|split)\(|[=(,:]\s*/[^/\s*]|\.(?:match|test|replace|search|split|exec)\(\s*/).*\([^()]*[+*]\)[+*{]")
             .d("Patterns like (a+)+ take exponential time on crafted input, freezing the server.", "Rewrite without nested quantifiers or use a linear-time engine (RE2).", "/^[a-z]+$/"),
 
         // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Logging Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
-        rule("log-sensitive-js", Logging, Low, "CWE-532", JS, "Sensitive data written to logs", r"(?i)console\.(log|info|debug|warn|error)\s*\(.*\b(password|passwd|secret|token|apikey|api_key|authorization|credit.?card|cvv|ssn)\b")
+        rule("log-sensitive-js", Logging, Low, "CWE-532", JS, "Sensitive data written to logs", r"(?i)console\.(?:log|info|debug|warn|error)\s*\(.*(?:[,+(]\s*|\$\{)(?:[\w.]*\.)?(?:password|passwd|secret|token|accessToken|refreshToken|idToken|apiKey|api_key|authorization|cardNumber|cvv|ssn)\b")
             .auto(r"^(\s*)(console\.\w+\s*\(.*\)\s*;?)\s*$", "${1}// [SlopToSecure] removed sensitive log: ${2}")
             .d("Secrets in logs end up in log aggregators, CI output and browser consoles.", "Never log credentials; redact sensitive fields.", "logger.info({ userId }, 'login ok');"),
-        rule("log-sensitive-py", Logging, Low, "CWE-532", PY, "Sensitive data written to logs (Python)", r"(?i)(print|logging\.\w+|logger\.\w+)\s*\(.*\b(password|secret|token|api_key|authorization)\b")
+        rule("log-sensitive-py", Logging, Low, "CWE-532", PY, "Sensitive data written to logs (Python)", r"(?i)(?:print|logging\.\w+|logger\.\w+)\s*\(.*(?:[,+(%]\s*|\{)(?:[\w.]*\.)?(?:password|passwd|secret|token|access_token|refresh_token|api_key|authorization)\b")
             .d("Credentials in logs leak.", "Redact before logging.", "logger.info('login ok for %s', user_id)"),
 
         // ───────────────────────── More secrets ─────────────────────────
@@ -979,9 +980,6 @@ fn build_rules() -> Vec<Rule> {
             .d("Newlines in logged input let attackers forge log entries and hide attacks.", "Log structured fields (JSON) and strip control characters.", "logger.info({ path: req.path }, 'request');"),
         rule("inj-host-header", OtherInjection, Medium, "CWE-644", CODE, "Host header used to build links (password-reset poisoning)", r"(?i)(reset|verify|confirm|invite|magic|activation).*(req\.headers\.host|req\.get\(\s*['\x22]host|request\.host|get_host\(\)|HTTP_HOST)")
             .d("Attackers send a fake Host header so your reset email links point to their server and leak tokens.", "Build URLs from a configured PUBLIC_URL, not the request.", "const link = `${process.env.PUBLIC_URL}/reset?token=${t}`;"),
-        rule("inj-csv-formula", OtherInjection, Low, "CWE-1236", JS_PY, "CSV export without formula escaping", r"(?i)(text/csv|\.csv['\x22]|csv\.writer|json2csv|papaparse\.unparse|to_csv\s*\()")
-            .ex(r"(?i)escape|sanitize|formula")
-            .d("Cells starting with = + - @ execute as formulas when opened in Excel (CSV injection).", "Prefix such cells with a single quote when exporting user data.", "const safe = /^[=+\\-@]/.test(v) ? `'${v}` : v;"),
         rule("crypto-timing-compare", Crypto, Medium, "CWE-208", JS_PY, "Secret compared with == (timing attack)", r"(?i)\b\w*(signature|hmac|digest|api_?key|secret|webhook_?token)\w*\s*(===|!==|==|!=)\s*\w*(req\.|request\.|headers|params|body|provided|incoming|received)")
             .d("Normal string comparison returns early, leaking how many characters matched.", "Use crypto.timingSafeEqual / hmac.compare_digest.", "crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b))"),
 

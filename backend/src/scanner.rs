@@ -8,7 +8,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 use walkdir::WalkDir;
 
@@ -20,7 +20,7 @@ const MAX_FINDINGS: usize = 3_000;
 const LOG_PER_MODULE: usize = 40;
 
 pub const SKIP_DIRS: &[&str] = &[
-    "node_modules", ".git", ".next", "dist", "build", "out", "target", "vendor", "__pycache__", ".venv", "venv", "env",
+    "node_modules", ".git", ".git-rewrite", ".history", "__MACOSX", ".next", "dist", "build", "out", "target", "vendor", "__pycache__", ".venv", "venv", "env",
     ".nuxt", ".svelte-kit", ".turbo", ".vercel", "coverage", ".cache", "bower_components", ".idea", ".vscode",
 ];
 
@@ -170,7 +170,7 @@ pub fn analyze_with(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'
         .collect();
     let total_modules = ALL_CATEGORIES.len();
     // Data-flow traces, computed once per file and reported by the matching module.
-    let traces: Vec<Vec<taint::Hit>> = files.iter().map(taint::trace).collect();
+    let traces: Vec<Vec<taint::Hit>> = taint::trace_all(files);
     checks += files.iter().filter(|f| !traces.is_empty() && matches!(f.lang, Lang::Js | Lang::Py | Lang::Php | Lang::Go | Lang::Ruby | Lang::Java)).map(|f| f.content.lines().count() as u64 * 45).sum::<u64>();
 
     for cat in line_categories {
@@ -209,8 +209,12 @@ pub fn analyze_with(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'
                     if findings.len() >= MAX_FINDINGS {
                         break;
                     }
+                    if suppressed(r, f, &lines, i, &caps) {
+                        continue;
+                    }
                     idx += 1;
-                    let finding = build_finding(idx, r, f, &lines, i, &caps);
+                    let mut finding = build_finding(idx, r, f, &lines, i, &caps);
+                    adjust(&mut finding, &caps);
                     if findings.len() - before < LOG_PER_MODULE {
                         log("vuln", format!("  ✗ [{}] {} → {}:{}", r.sev.label(), r.title, f.rel, i + 1));
                     }
@@ -313,6 +317,86 @@ pub fn analyze_with(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'
     // Most severe first
     findings.sort_by(|a, b| a.severity.cmp(&b.severity).then(a.file.cmp(&b.file)).then(a.line.cmp(&b.line)));
     Analysis { findings, checks, modules_run, packages_checked }
+}
+
+static PAYMENT_SDK: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)stripe|checkout|payment_?intent|razorpay|paypal|lemonsqueezy|paddle|\bcharge").unwrap());
+static CLIENT_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?:^|/)(?:components|hooks|pages|views|screens|ui)/|\.(?:jsx|tsx|vue|svelte)$").unwrap());
+static SERVER_ONLY_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?:^|/)(?:scripts|tools|supabase/functions|functions|server|backend|api)/|\.(?:cjs|mjs)$").unwrap());
+static TEST_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)(?:^|/)(?:_?tests?|testes?|__tests__|spec|fixtures?|mocks?|e2e|cypress|playwright)/|\.(?:test|spec)\.[a-z]+$|(?:^|/)test[-_][^/]*$|[-_]test\.[a-z]+$").unwrap());
+static BUILD_SCRIPT_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)(?:^|/)(?:scripts|tools|bin|build|\.github)/|(?:^|/)(?:vite|webpack|rollup|next|tailwind|postcss|babel|jest|vitest|playwright|eslint)\.config\.[a-z]+$").unwrap());
+
+/// Context checks that a single-line signature can't express. Returns true to drop the match.
+fn suppressed(r: &Rule, f: &SourceFile, lines: &[&str], i: usize, caps: &regex::Captures) -> bool {
+    let line = lines[i];
+    // The SQL statement (or a few lines of context) this line belongs to.
+    let lookback = |n: usize| lines[i.saturating_sub(n)..=i].join("
+").to_lowercase();
+    if r.cat == Category::CommandInjection && BUILD_SCRIPT_PATH.is_match(&f.rel) && !line.contains("req.") && !line.contains("request.") {
+        return true; // build/dev scripts run by the developer, not reachable by users
+    }
+    match r.id {
+        "ac-supabase-policy-true" => {
+            let stmt = lookback(6);
+            let stmt = stmt.rsplit(';').nth(if line.trim_end().ends_with(';') { 1 } else { 0 }).unwrap_or(&stmt).to_string();
+            stmt.contains("for select")
+        }
+        // shadcn/ui chart component injects generated CSS, not user content.
+        "xss-react-dangerously" => f.rel.ends_with("components/ui/chart.tsx"),
+        // NEXT_PUBLIC_/VITE_ names only leak when used in browser code or defined in .env files.
+        "secret-public-env-exposure" => f.lang != Lang::Config && (SERVER_ONLY_PATH.is_match(&f.rel) || line.contains("Deno.env")),
+        // Prices only matter where a payment is actually created on the server.
+        "payment-amount-from-client" => !PAYMENT_SDK.is_match(&f.content) || f.content.contains("\"use client\"") || CLIENT_PATH.is_match(&f.rel),
+        "secret-generic" => {
+            let v = caps.name("v").map(|m| m.as_str()).unwrap_or("");
+            let k = caps.name("k").map(|m| m.as_str().to_uppercase()).unwrap_or_default();
+            // `ADMIN_PASSWORD_KEY = "app:adminPassword:v1"` names a storage slot; it is not a secret.
+            let names_a_slot = ["STORAGE", "_NAME", "_FIELD", "_PARAM", "_HEADER", "_COOKIE", "_LS_KEY"].iter().any(|s| k.ends_with(s))
+                || (k.ends_with("_KEY") && ["PASSWORD", "TOKEN", "SECRET"].iter().any(|w| k[..k.len() - 4].contains(w)));
+            let looks_like_name = !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || "_.:/-".contains(c)) && (v.contains([':', '.', '/']) || v.chars().all(|c| !c.is_ascii_uppercase()));
+            TEST_PATH.is_match(&f.rel)
+                || (names_a_slot && looks_like_name)
+                || lookback(5).contains("example")
+                || v.starts_with('$')
+                || v.starts_with('<')
+                || v.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || "_.:-".contains(c))
+        }
+        // Supabase anon keys are public by design; only flag other roles.
+        "secret-jwt-literal" => caps.name("v").and_then(|v| jwt_role(v.as_str())).is_some_and(|role| role == "anon"),
+        _ => false,
+    }
+}
+
+/// Adjusts a finding after context checks (e.g. a JWT that turns out to be a service key).
+fn adjust(f: &mut Finding, caps: &regex::Captures) {
+    if f.rule_id == "secret-jwt-literal" && caps.name("v").and_then(|v| jwt_role(v.as_str())).is_some_and(|r| r == "service_role") {
+        f.severity = Severity::Critical;
+        f.title = "Supabase service_role key hardcoded (bypasses all RLS)".into();
+        f.description = "This JWT has role service_role: it bypasses every Row Level Security policy. Anyone with the code can read, change and delete all data.".into();
+    }
+}
+
+fn jwt_role(jwt: &str) -> Option<String> {
+    let payload = jwt.split('.').nth(1)?;
+    let mut bytes = Vec::new();
+    let (mut buf, mut bits) = (0u32, 0u32);
+    for c in payload.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'-' | b'+' => 62,
+            b'_' | b'/' => 63,
+            _ => break,
+        } as u32;
+        buf = (buf << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            bytes.push((buf >> bits) as u8);
+            buf &= (1 << bits) - 1;
+        }
+    }
+    serde_json::from_slice::<serde_json::Value>(&bytes).ok()?["role"].as_str().map(String::from)
 }
 
 fn mask(s: &str) -> String {
@@ -532,6 +616,9 @@ fn infra_checks(files: &[SourceFile], frameworks: &[String], idx: &mut usize) ->
         let re_table = regex::Regex::new(r"(?i)create\s+table\s+(?:if\s+not\s+exists\s+)?([a-z0-9_.\x22]+)").unwrap();
         for f in &sql_files {
             for (i, line) in f.content.lines().enumerate() {
+                if line.trim_start().starts_with("--") {
+                    continue;
+                }
                 let Some(c) = re_table.captures(line) else { continue };
                 let t = c[1].replace('"', "").to_lowercase();
                 let short = t.rsplit('.').next().unwrap_or(&t).to_string();
