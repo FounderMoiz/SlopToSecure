@@ -117,8 +117,16 @@ pub fn rules() -> Vec<Rule> {
             .d("A username and password are written directly in the code and checked with ==. Anyone who reads the code (or the shipped JavaScript) can log in with them, usually as admin, and they can't be changed without a deploy.",
                "Delete the hardcoded account. Store admin users in the database with hashed passwords (or use your auth provider's roles).",
                "const user = await db.user.findUnique({ where: { email } });\nif (!user || !(await bcrypt.compare(password, user.passwordHash))) return res.status(401).end();"),
+        rule("redirect-csharp", OpenRedirect, Medium, "CWE-601", &[CSharp], "Redirect to a user-supplied URL (ASP.NET)", r"\b(?:Results\.Redirect|Redirect)\s*\(\s*(?:url|returnUrl|redirectUrl|next|returnTo|target)\s*\)")
+            .ex(r"LocalRedirect|IsLocalUrl")
+            .d("Redirecting to a URL from the request lets attackers send users from your domain to a phishing page.", "Use LocalRedirect / Url.IsLocalUrl, or an allowlist.", "return Url.IsLocalUrl(url) ? LocalRedirect(url) : Redirect(\"/\");"),
+        rule("ai-agent-shell-tool", AiLlm, Critical, "CWE-77", JS_PY, "AI agent tool can run shell commands", r"(?i)description\s*[:=]\s*[\x22'][^\x22']*\b(?:runs?|executes?)\s+(?:a\s+|any\s+|arbitrary\s+)?(?:shell|bash|terminal|system|os)\s+commands?")
+            .d("An LLM decides what this tool runs. Anyone who can talk to the agent (or plant text it reads: web pages, emails, files) can make it run arbitrary commands on your server.",
+               "Don't give agents a general shell. Expose narrow tools with validated arguments, run them in a sandbox and require human approval for side effects.",
+               "const listFiles = tool({ parameters: z.object({ dir: z.enum(['reports', 'exports']) }), execute: async ({ dir }) => fs.readdir(BASE[dir]) });"),
         rule("supabase-user-metadata-authz", AccessControl, High, "CWE-639", JS_PY, "Authorization based on Supabase user_metadata (user-editable)",
              r"(?i)\b(?:user_metadata|unsafeMetadata)\??\.(?:role|is_?admin|admin|plan|tier|permissions?|subscription|credits)\b")
+            .ex(r"^\s*[\w\x22']+\s*:\s*[\w.?\[\]\x22']*(?:user_metadata|unsafeMetadata)")
             .ex(r"console\.|\bprint\(|logger\.|logging\.")
             .d("In Supabase, user_metadata can be changed by the user themselves with supabase.auth.updateUser(). Anyone can make themselves admin or 'pro'.",
                "Store roles/plans in app_metadata (only the service role can change it) or in a profiles table protected by RLS, and check them on the server.",

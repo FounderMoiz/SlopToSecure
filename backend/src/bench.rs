@@ -108,6 +108,7 @@ mod tests {
         report("Holdout", &super::run("holdout-ai-app", false));
         report("Holdout 2", &super::run("holdout2-ai-app", false));
         report("Holdout 3", &super::run("holdout3-ai-app", false));
+        report("Holdout 4", &super::run("holdout4-ai-app", false));
     }
 }
 

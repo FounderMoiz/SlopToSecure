@@ -246,6 +246,11 @@ pub fn analyze_with(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'
                     idx += 1;
                     let mut finding = build_finding(idx, r, f, &lines, i, &caps);
                     adjust(&mut finding, &caps);
+                    // Credentials in test fixtures are usually fake: keep them visible but low priority.
+                    if r.cat == Category::Secrets && TEST_PATH.is_match(&f.rel) && finding.severity < Severity::Low {
+                        finding.severity = Severity::Low;
+                        finding.description.push_str(" (Found in a test file: if this is a real credential, rotate it; if it's a fake fixture, you can ignore this.)");
+                    }
                     if findings.len() - before < LOG_PER_MODULE {
                         log("vuln", format!("  ✗ [{}] {} → {}:{}", r.sev.label(), r.title, f.rel, i + 1));
                     }
@@ -356,7 +361,8 @@ pub fn analyze_with(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'
 static PAYMENT_SDK: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)stripe|checkout|payment_?intent|razorpay|paypal|lemonsqueezy|paddle|\bcharge").unwrap());
 static CLIENT_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?:^|/)(?:components|hooks|pages|views|screens|ui)/|\.(?:jsx|tsx|vue|svelte)$").unwrap());
 static SERVER_ONLY_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?:^|/)(?:scripts|tools|supabase/functions|functions|server|backend|api)/|\.(?:cjs|mjs)$").unwrap());
-static TEST_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)(?:^|/)(?:_?tests?|testes?|__tests__|spec|fixtures?|mocks?|e2e|cypress|playwright)/|\.(?:test|spec)\.[a-z]+$|(?:^|/)test[-_][^/]*$|[-_]test\.[a-z]+$").unwrap());
+static TEST_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)(?:^|/)(?:_?tests?|testes?|__tests__|spec|fixtures?|mocks?|e2e|cypress|playwright)/|pgtap|\.(?:test|spec)\.[a-z]+$|(?:^|/)test[-_][^/]*$|[-_]test\.[a-z]+$").unwrap());
+static LOCALE_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)(?:^|/)(?:locales?|i18n|lang|translations?|messages)/").unwrap());
 static EXAMPLE_FILE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)\.(?:example|sample|template|dist)(?:\.|$)|example\.env").unwrap());
 static BUILD_SCRIPT_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)(?:^|/)(?:scripts|tools|bin|build|\.github)/|(?:^|/)(?:vite|webpack|rollup|next|tailwind|postcss|babel|jest|vitest|playwright|eslint)\.config\.[a-z]+$").unwrap());
 
@@ -383,6 +389,13 @@ fn suppressed(r: &Rule, f: &SourceFile, lines: &[&str], i: usize, caps: &regex::
                 || !(f.rel.ends_with(".yml") || f.rel.ends_with(".yaml"))
                 || ["test", "ci", "dummy", "local", "dev"].iter().any(|p| v.starts_with(p))
         }
+        "auth-weak-secret-value" => EXAMPLE_FILE.is_match(&f.rel),
+        // Code inside a string literal (examples, test data for sandboxes), not executed here.
+        "cmdi-py-os-system" | "cmdi-js-exec" | "code-js-eval" | "code-py-eval" => {
+            let t = line.trim_start();
+            t.contains("=\"") && (t.contains("\\n") || t.contains("code")) || t.starts_with('"') || t.starts_with('\'')
+        }
+        "ai-agent-shell-tool" => !(f.content.contains("tool(") || f.content.contains("Tool(") || f.content.contains("tools:") || f.content.contains("@tool")),
         // shadcn/ui chart component injects generated CSS, not user content.
         "xss-react-dangerously" => f.rel.ends_with("components/ui/chart.tsx"),
         // NEXT_PUBLIC_/VITE_ names only leak when used in browser code or defined in .env files.
@@ -410,11 +423,14 @@ fn suppressed(r: &Rule, f: &SourceFile, lines: &[&str], i: usize, caps: &regex::
                 return true; // public by design, or explicitly not in use
             }
             // `ADMIN_PASSWORD_KEY = "app:adminPassword:v1"` names a storage slot; it is not a secret.
-            let names_a_slot = ["STORAGE", "_NAME", "_FIELD", "_PARAM", "_HEADER", "_COOKIE", "_LS_KEY"].iter().any(|s| k.ends_with(s))
+            let names_a_slot = ["STORAGE", "_NAME", "_FIELD", "_PARAM", "_HEADER", "_COOKIE", "_LS_KEY", "_POLICY", "_TYPE", "_MODE", "_LABEL", "_HINT", "_DESCRIPTION", "_MESSAGE", "_TEXT", "_PLACEHOLDER", "_PROMPT"].iter().any(|s| k.ends_with(s))
+                || ["WEAK_", "EXAMPLE_", "SAMPLE_", "DUMMY_", "FAKE_", "INVALID_", "WRONG_", "BAD_"].iter().any(|p| k.starts_with(p))
                 || (k.ends_with("_KEY") && ["PASSWORD", "TOKEN", "SECRET"].iter().any(|w| k[..k.len() - 4].contains(w)));
             let looks_like_name = !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || "_.:/-".contains(c)) && (v.contains([':', '.', '/']) || v.chars().all(|c| !c.is_ascii_uppercase()));
             TEST_PATH.is_match(&f.rel)
+                || LOCALE_PATH.is_match(&f.rel)
                 || (names_a_slot && looks_like_name)
+                || names_a_slot && k.contains("POLICY")
                 || lookback(5).contains("example")
                 || v.starts_with('$')
                 || v.starts_with('<')

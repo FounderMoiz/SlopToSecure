@@ -1,0 +1,245 @@
+{
+ "expected": [
+  {
+   "id": "nuxt-sqli-getquery",
+   "file": "nuxt/server/api/search.get.ts",
+   "contains": [
+    "db.query(`SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "nuxt-ssrf-fetch",
+   "file": "nuxt/server/api/avatar.post.ts",
+   "contains": [
+    "$fetch(body.imageUrl"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "svelte-action-sqli",
+   "file": "sveltekit/src/routes/profile/+page.server.ts",
+   "contains": [
+    "db.query(\"UPDATE users SET bio"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "svelte-open-redirect",
+   "file": "sveltekit/src/routes/profile/+page.server.ts",
+   "contains": [
+    "redirect(303, url.searchParams.get(\"returnTo\")"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "astro-path",
+   "file": "astro/src/pages/api/export.ts",
+   "contains": [
+    "readFile(`./exports/${file}`)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "spring-sqli",
+   "file": "spring/src/main/java/com/acme/UserController.java",
+   "contains": [
+    "jdbc.queryForList(\"SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "spring-xxe",
+   "file": "spring/src/main/java/com/acme/UserController.java",
+   "contains": [
+    "DocumentBuilderFactory.newInstance()"
+   ],
+   "category": [
+    "XML External"
+   ]
+  },
+  {
+   "id": "spring-cmdi",
+   "file": "spring/src/main/java/com/acme/UserController.java",
+   "contains": [
+    "Runtime.getRuntime().exec(cmd)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "aspnet-sqli",
+   "file": "aspnet/Program.cs",
+   "contains": [
+    "FromSqlRaw(\"SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "aspnet-open-redirect",
+   "file": "aspnet/Program.cs",
+   "contains": [
+    "Results.Redirect(url)"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "gorm-raw-sqli",
+   "file": "gin/main.go",
+   "contains": [
+    "db.Raw(\"SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "gin-file-path",
+   "file": "gin/main.go",
+   "contains": [
+    "c.File(\"./files/\" + c.Query(\"name\"))"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "drf-allowany-delete",
+   "file": "django/api/views.py",
+   "contains": [
+    "@permission_classes([AllowAny])",
+    "Invoice.objects.filter(pk=pk).delete()",
+    "def delete_invoice"
+   ],
+   "category": [
+    "Access Control",
+    "Authentication"
+   ]
+  },
+  {
+   "id": "drf-sqli-orderby",
+   "file": "django/api/views.py",
+   "contains": [
+    "cur.execute(f\"SELECT * FROM invoices ORDER BY {sort}\")"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "multer-public-upload",
+   "file": "node/src/server.js",
+   "contains": [
+    "multer({ dest: \"public/uploads/\" })"
+   ],
+   "category": [
+    "Path Traversal",
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "axios-config-ssrf",
+   "file": "node/src/server.js",
+   "contains": [
+    "axios({ method: \"get\", url: req.body.target })"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "node-serialize-rce",
+   "file": "node/src/server.js",
+   "contains": [
+    "serialize.unserialize(req.body.state)"
+   ],
+   "category": [
+    "Deserialization"
+   ]
+  },
+  {
+   "id": "math-random-reset-token",
+   "file": "node/src/server.js",
+   "contains": [
+    "Math.random().toString(36)"
+   ],
+   "category": [
+    "Cryptographic"
+   ]
+  },
+  {
+   "id": "jwt-alg-none",
+   "file": "node/src/server.js",
+   "contains": [
+    "algorithms: [\"HS256\", \"none\"]"
+   ],
+   "category": [
+    "Authentication"
+   ]
+  },
+  {
+   "id": "oauth-redirect-uri",
+   "file": "node/src/server.js",
+   "contains": [
+    "res.redirect(req.query.redirect_uri"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "php-pdo-sqli",
+   "file": "php/search.php",
+   "contains": [
+    "$pdo->query(\"SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "php-reflected-xss",
+   "file": "php/search.php",
+   "contains": [
+    "echo \"<li>\""
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "agent-shell-tool",
+   "file": "agent/tools.ts",
+   "contains": [
+    "execSync(command)"
+   ],
+   "category": [
+    "Command Injection",
+    "AI / LLM"
+   ]
+  }
+ ],
+ "safe": {
+  "files": [
+   "safe.ts"
+  ],
+  "lines": []
+ }
+}

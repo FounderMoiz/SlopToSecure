@@ -34,7 +34,7 @@ fn re(s: &str) -> Regex {
 
 // ── Sources ──
 static JS_SRC: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"\breq(?:uest)?\.(?:query|body|params|headers|cookies|files?)\b|\bsearchParams\.get\(|\.nextUrl\.searchParams\b|\buseSearchParams\(\)|\bformData\.get(?:All)?\(|\bObject\.fromEntries\(\s*(?:await\s+)?\w*[fF]orm[dD]ata|\breq(?:uest)?\.(?:json|formData|text)\(\)|\blocation\.(?:search|hash)\b|\bevent\.(?:body|queryStringParameters|pathParameters)\b|\bctx\.(?:query|params|request\.body)\b|\buseParams\(\)|\bc\.req\.(?:query|queries|param|json|parseBody|header|formData|text)\(|\bc\.req\.valid\(|\breq\.get\(|\.originalname\b")
+    re(r"\breq(?:uest)?\.(?:query|body|params|headers|cookies|files?)\b|\bsearchParams\.get\(|\.nextUrl\.searchParams\b|\buseSearchParams\(\)|\bformData\.get(?:All)?\(|\bObject\.fromEntries\(\s*(?:await\s+)?\w*[fF]orm[dD]ata|\breq(?:uest)?\.(?:json|formData|text)\(\)|\blocation\.(?:search|hash)\b|\bevent\.(?:body|queryStringParameters|pathParameters)\b|\bctx\.(?:query|params|request\.body)\b|\buseParams\(\)|\bc\.req\.(?:query|queries|param|json|parseBody|header|formData|text)\(|\bc\.req\.valid\(|\breq\.get\(|\.originalname\b|\bgetQuery\(\s*event|\breadBody\(\s*event|\bgetRouterParams?\(\s*event|\breadValidatedBody\(|\bgetValidatedQuery\(")
 });
 static PY_SRC: LazyLock<Regex> = LazyLock::new(|| {
     re(r"\brequest\.(?:args|form|json|values|data|files|cookies|headers|query_params|path_params|GET|POST|body|get_json)\b|\binput\(")
@@ -113,14 +113,14 @@ static SINKS: LazyLock<Vec<Sink>> = LazyLock::new(|| {
              "a SQL query", sql_fix, "cur.execute(\"SELECT * FROM items WHERE name = %s\", (q,))"),
         sink(PHP, r"(?:->query|->exec|mysqli_query|pg_query|DB::(?:select|statement|raw)|->whereRaw|->selectRaw)\s*\(", false, SqlInjection, Critical, "CWE-89", "taint-sqli-php",
              "a SQL query", sql_fix, "$stmt = $pdo->prepare('SELECT * FROM users WHERE id = ?'); $stmt->execute([$id]);"),
-        sink(GO, r"\.(?:Query|QueryRow|Exec|QueryContext|ExecContext)\s*\(", false, SqlInjection, Critical, "CWE-89", "taint-sqli-go",
+        sink(GO, r"\.(?:Query|QueryRow|Exec|QueryContext|ExecContext|Raw)\s*\(", false, SqlInjection, Critical, "CWE-89", "taint-sqli-go",
              "a SQL query", sql_fix, "db.Query(\"SELECT * FROM users WHERE id = $1\", id)"),
         sink(RB, r"\.(?:find_by_sql|where|order|execute|exec_query)\s*\(", true, SqlInjection, High, "CWE-89", "taint-sqli-ruby",
              "a SQL query", sql_fix, "User.where(id: params[:id])"),
-        sink(JAVA, r"\.(?:executeQuery|executeUpdate|execute|createQuery|createNativeQuery)\s*\(", true, SqlInjection, Critical, "CWE-89", "taint-sqli-java",
+        sink(JAVA, r"\.(?:executeQuery|executeUpdate|execute|createQuery|createNativeQuery|queryForList|queryForObject|queryForMap|queryForRowSet|query|update|batchUpdate)\s*\(", true, SqlInjection, Critical, "CWE-89", "taint-sqli-java",
              "a SQL query", sql_fix, "PreparedStatement ps = conn.prepareStatement(\"SELECT * FROM users WHERE id = ?\"); ps.setString(1, id);"),
         // Shell
-        sink(JS, r"\b(?:exec|execSync)\s*\(", true, CommandInjection, Critical, "CWE-78", "taint-cmdi-js",
+        sink(JS, r"(?:^|[^.\w$])(?:exec|execSync)\s*\(|\b(?:child_process|childProcess|cp|proc)\.(?:exec|execSync)\s*\(", true, CommandInjection, Critical, "CWE-78", "taint-cmdi-js",
              "a shell command", "Use execFile/spawn with an argument array (no shell) and validate the input against an allowlist.", "execFile('convert', [path.basename(file), 'out.png']);"),
         sink(JS, r#"\b(?:spawn|spawnSync|execFile|execFileSync)\s*\(\s*["'](?:sh|bash|zsh|cmd|cmd\.exe|powershell|pwsh)["']"#, false, CommandInjection, Critical, "CWE-78", "taint-cmdi-js-shell",
              "a shell command", "Don't run user input through `sh -c`. Call the program directly with an argument array and validate the input.", "spawnSync('zip', ['-r', 'out.zip', safeFolder]);"),
@@ -148,10 +148,10 @@ static SINKS: LazyLock<Vec<Sink>> = LazyLock::new(|| {
              "a file path", "Use werkzeug's secure_filename / os.path.basename and check the resolved path stays inside the base folder.", "p = (BASE / name).resolve()\nif BASE.resolve() not in p.parents: abort(400)"),
         sink(PHP, r"\b(?:include|require|include_once|require_once|file_get_contents|fopen|readfile|unlink|file_put_contents)\b\s*\(?", true, PathTraversal, High, "CWE-22", "taint-path-php",
              "a file path", "Use basename() and an allowlist of files; never include user-supplied paths.", "$file = basename($_GET['f']);"),
-        sink(GO, r"\b(?:os\.(?:Open|ReadFile|Create|Remove|WriteFile)|ioutil\.ReadFile|http\.ServeFile)\s*\(", false, PathTraversal, High, "CWE-22", "taint-path-go",
+        sink(GO, r"\b(?:os\.(?:Open|ReadFile|Create|Remove|WriteFile)|ioutil\.ReadFile|http\.ServeFile|c\.File|c\.FileAttachment|ctx\.File)\s*\(", false, PathTraversal, High, "CWE-22", "taint-path-go",
              "a file path", "Clean the path with filepath.Clean + filepath.Base and verify it stays under the base directory.", "name := filepath.Base(r.URL.Query().Get(\"f\"))"),
         // SSRF
-        sink(JS, r"\b(?:fetch|axios(?:\.(?:get|post|put|delete|request|head))?|got(?:\.\w+)?|needle|superagent\.\w+|https?\.(?:get|request))\s*\(", true, Ssrf, High, "CWE-918", "taint-ssrf-js",
+        sink(JS, r"(?:\$fetch|\bofetch|\bky(?:\.\w+)?|\b(?:fetch|axios(?:\.(?:get|post|put|delete|request|head))?|got(?:\.\w+)?|needle|superagent\.\w+|https?\.(?:get|request)))\s*\(", true, Ssrf, High, "CWE-918", "taint-ssrf-js",
              "an outbound HTTP request", "Only fetch URLs whose host is on an allowlist; block private/internal IP ranges and cloud metadata (169.254.169.254).", "const u = new URL(raw);\nif (!ALLOWED_HOSTS.has(u.hostname)) throw new Error('host not allowed');"),
         sink(PY, r"\b(?:requests|httpx|session|client)\.(?:get|post|put|delete|head|request|stream)\s*\(|\burlopen\s*\(|\burllib\.request\.urlopen\s*\(", true, Ssrf, High, "CWE-918", "taint-ssrf-py",
              "an outbound HTTP request", "Validate the host against an allowlist and block internal address ranges before requesting.", "if urlparse(url).hostname not in ALLOWED_HOSTS: abort(400)"),
@@ -160,7 +160,7 @@ static SINKS: LazyLock<Vec<Sink>> = LazyLock::new(|| {
         sink(GO, r"\bhttp\.(?:Get|Post|Head|NewRequest)\s*\(", false, Ssrf, High, "CWE-918", "taint-ssrf-go",
              "an outbound HTTP request", "Validate the host against an allowlist before requesting.", "if !allowed[u.Hostname()] { return }"),
         // Open redirect
-        sink(JS, r"\b(?:res\.redirect|router\.(?:push|replace)|redirect|permanentRedirect|NextResponse\.redirect|location\.(?:assign|replace)|window\.open)\s*\(", true, OpenRedirect, Medium, "CWE-601", "taint-redirect-js",
+        sink(JS, r"\b(?:res\.redirect|router\.(?:push|replace)|redirect|permanentRedirect|NextResponse\.redirect|location\.(?:assign|replace)|window\.open)\s*\(", false, OpenRedirect, Medium, "CWE-601", "taint-redirect-js",
              "a redirect", "Only redirect to relative paths that start with a single '/', or to an allowlist of URLs.", "const safe = next?.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';\nrouter.push(safe);"),
         sink(JS, r"\b(?:window\.)?location(?:\.href)?\s*=\s*", false, OpenRedirect, Medium, "CWE-601", "taint-redirect-js-assign",
              "a redirect", "Only redirect to relative paths that start with a single '/', or to an allowlist of URLs.", "if (next.startsWith('/') && !next.startsWith('//')) location.href = next;"),
@@ -223,6 +223,11 @@ static PY_AUTH_DECORATOR: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^@\w*(?:lo
 static PY_WRITE_METHOD: LazyLock<Regex> = LazyLock::new(|| re(r#"methods\s*=\s*\[[^\]]*["'](?:DELETE|POST|PUT|PATCH)["']|^@\w+\.(?:post|put|patch|delete)\("#));
 static IDOR_WRITE: LazyLock<Regex> = LazyLock::new(|| re(r"\.(?:update|delete|destroy)\s*\(|\.(?:where|eq)\s*\("));
 static OWNER_CHECK: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)session\??\.user\??\.id|user\??\.id\b|userId|user_id|ownerId|owner_id|authorId|createdBy|\.can\(|\bauthorize\w*\(|\bpolicy\w*\("));
+static TOOL_EXECUTE: LazyLock<Regex> = LazyLock::new(|| re(r"\b(?:execute|func|handler)\s*:\s*(?:async\s*)?\(\s*\{([^}]*)\}"));
+static SPRING_PARAM: LazyLock<Regex> = LazyLock::new(|| re(r"@(?:RequestParam|PathVariable|RequestBody|RequestHeader|ModelAttribute)(?:\([^)]*\))?\s+(?:final\s+)?[\w<>\[\],.?]+\s+(\w+)"));
+static TRPC_BUILDER: LazyLock<Regex> = LazyLock::new(|| re(r"[Pp]rocedure\b[^;]*\.(?:query|mutation|subscription)\s*\(|\.input\([^)]*\)\s*\.(?:query|mutation)\s*\("));
+static LOOKUP_TABLE: LazyLock<Regex> = LazyLock::new(|| re(r"^\s*[A-Za-z_$][\w$]*\s*\["));
+static WRITE_OP: LazyLock<Regex> = LazyLock::new(|| re(r"\.(?:insert|update|upsert|delete|create|createMany|updateMany|deleteMany|destroy|remove|set|del|rpc)\s*\(|\$executeRaw|\b(?:INSERT|UPDATE|DELETE)\b"));
 static HTML_HINT: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)html|markup|render|template|page|view"));
 static PROMPT_VAR: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)prompt|system|instruction|persona"));
 
@@ -744,6 +749,9 @@ fn step(st: &mut State, cx: &Ctx, i: usize, raw: &str) -> StepOut {
             continue; // argument list without a shell: no shell injection
         }
         let mut arg = arg;
+        if s.cat == Category::SqlInjection && TRPC_BUILDER.is_match(raw) {
+            continue;
+        }
         // Inline validation inside the sink call, e.g. redirect(v.startsWith('/') && !v.startsWith('//') ? v : '/').
         if s.cat == Category::OpenRedirect && VALIDATED.is_match(raw) {
             continue;
@@ -753,6 +761,9 @@ fn step(st: &mut State, cx: &Ctx, i: usize, raw: &str) -> StepOut {
                 continue; // a browser fetch can't reach the server's internal network
             }
             // Only the part of the URL that decides the host matters.
+            if LOOKUP_TABLE.is_match(arg) {
+                continue; // URL picked from a fixed table, e.g. URLS[source]
+            }
             match host_part(arg.trim_start()) {
                 HostPart::Fixed => continue,
                 HostPart::Expr(e) => arg = e,
@@ -1071,7 +1082,7 @@ pub struct Middleware {
 static MW_FILE: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:src/)?middleware\.[jt]s$"));
 static MW_PATH: LazyLock<Regex> = LazyLock::new(|| re(r#"["'](/[^"'\s]*)["']"#));
 static PUBLIC_ROUTE: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(?i)contact|feedback|newsletter|subscribe|waitlist|sign-?up|register|login|logout|sign-?in|auth|webhook|cron|health|track|analytics|/og|unsubscribe|forgot|reset|verify|callback|public|views?|likes?|clicks?|votes?|reactions?|impressions?|share")
+    re(r"(?i)contact|feedback|newsletter|subscribe|waitlist|sign-?up|register|login|logout|sign-?in|auth|webhook|cron|health|track|analytics|/og|unsubscribe|forgot|reset|verify|callback|public|views?|likes?|clicks?|votes?|reactions?|impressions?|share|csp|report-uri|reports?/csp|beacon|telemetry|vitals")
 });
 
 fn middleware_of(files: &[SourceFile]) -> Middleware {
@@ -1206,6 +1217,17 @@ fn trace_file(f: &SourceFile, summaries: &Summaries, mw: &Middleware) -> (Vec<Hi
             for c in NEST_PARAM.captures_iter(raw) {
                 st.vars.insert(c[1].to_string(), (i, format!("the `{}` request parameter", &c[1])));
             }
+            // AI SDK / LangChain tools: the model chooses these arguments.
+            if let Some(c) = TOOL_EXECUTE.captures(raw) {
+                for n in param_names(&c[1]) {
+                    st.vars.insert(n.clone(), (i, format!("the LLM-chosen tool argument `{n}`")));
+                }
+            }
+        }
+        if lang == Java {
+            for c in SPRING_PARAM.captures_iter(raw) {
+                st.vars.insert(c[1].to_string(), (i, format!("the `{}` request parameter", &c[1])));
+            }
         }
         let o = step(&mut st, &cx, i, raw);
         hits.extend(o.hits);
@@ -1239,7 +1261,7 @@ static AUTH_CHECK: LazyLock<Regex> = LazyLock::new(|| {
     re(r"(?i)(?:^|[^.\w])auth\(\)|getServerSession|getAuth\(|currentUser\(|\.getUser\(|getSession\(|getToken\(|verify\w*Token|jwt\.verify|jwtVerify|\bclerk|requireAuth|withAuth|requireUser|requireSession|isAuthenticated|supabase\.auth\.(?:getUser|getSession|getClaims)|authorization|x-api-key|ensureAdmin|checkAuth|protect\(|validateRequest|lucia|iron-session|getIronSession|unstable_getServerSession|verifyIdToken|context\.auth|request\.auth|req\.user\b")
 });
 static WEBHOOK_VERIFY: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)constructEvent|verifySignature|webhooks?\.verify|svix|x-hub-signature|createHmac|timingSafeEqual|verifyWebhook|validateWebhook|signature"));
-static WEBHOOK_HINT: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)webhook|checkout\.session|payment_intent|invoice\.paid|event\.type"));
+static WEBHOOK_HINT: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)webhook|checkout\.session|payment_intent|invoice\.paid|stripe-signature|x-hub-signature|svix"));
 static SERVER_ACTION_FN: LazyLock<Regex> = LazyLock::new(|| re(r"^export\s+(?:async\s+)?function\s+(\w+)"));
 static DATA_WRITE: LazyLock<Regex> = LazyLock::new(|| {
     re(r"\b(?:prisma|db|sql|knex|drizzle|supabase|mongoose|collection|kv|redis)\b[\w.]*\.(?:create|update|upsert|delete|insert|query|execute|from|set|del|remove|destroy)|\$executeRaw|\$queryRaw")
@@ -1267,7 +1289,8 @@ fn file_checks(f: &SourceFile, lines: &[&str], use_server: bool, mw: &Middleware
             if PY_DEF.is_match(l) && !decorators.is_empty() {
                 let end = lines.iter().enumerate().skip(i + 1).find(|(_, x)| !x.trim().is_empty() && !x.starts_with([' ', '\t'])).map(|(j, _)| j).unwrap_or(lines.len());
                 let body = lines[i..end].join("\n");
-                let route = decorators.iter().any(|d| PY_ROUTE_DECORATOR.is_match(d));
+                let route = decorators.iter().any(|d| PY_ROUTE_DECORATOR.is_match(d) || d.contains("@api_view"));
+                let allow_any = decorators.iter().any(|d| d.contains("AllowAny"));
                 let authed = decorators.iter().any(|d| PY_AUTH_DECORATOR.is_match(d)) || PY_AUTH_DECORATOR.is_match(l) || AUTH_VERIFY.is_match(&body);
                 if route && decorators.iter().any(|d| PY_WEBHOOK_ROUTE.is_match(d)) && !WEBHOOK_VERIFY.is_match(&body) {
                     out.push(Hit {
@@ -1281,7 +1304,7 @@ fn file_checks(f: &SourceFile, lines: &[&str], use_server: bool, mw: &Middleware
                         fix: "Verify the provider's signature on the raw body before trusting the event.",
                         example: "event = stripe.Webhook.construct_event(await request.body(), request.headers['stripe-signature'], WEBHOOK_SECRET)",
                     });
-                } else if route && decorators.iter().any(|d| PY_ADMIN_ROUTE.is_match(d)) && decorators.iter().any(|d| PY_WRITE_METHOD.is_match(d)) && !authed {
+                } else if route && (allow_any || decorators.iter().any(|d| PY_ADMIN_ROUTE.is_match(d))) && decorators.iter().any(|d| PY_WRITE_METHOD.is_match(d) || d.contains("\"DELETE\"") || d.contains("\"PUT\"") || d.contains("\"PATCH\"")) && (allow_any || !authed) {
                     out.push(Hit {
                         line: i,
                         cat: Category::AccessControl,
@@ -1397,7 +1420,7 @@ fn file_checks(f: &SourceFile, lines: &[&str], use_server: bool, mw: &Middleware
         for w in fn_starts.windows(2) {
             let (start, name) = (&w[0].0, &w[0].1);
             let body = lines[*start..w[1].0].join("\n");
-            if DATA_WRITE.is_match(&body) {
+            if DATA_WRITE.is_match(&body) && WRITE_OP.is_match(&body) {
                 out.push(Hit {
                     line: *start,
                     cat: Category::AccessControl,

@@ -501,7 +501,7 @@ fn build_rules() -> Vec<Rule> {
                "Remove the public prefix and only use the value in server code (API routes, server actions, edge functions).",
                "// server-only: app/api/chat/route.ts\nconst key = process.env.OPENAI_API_KEY;"),
         rule("secret-generic", Secrets, High, "CWE-798", ANY, "Hardcoded password / API key", r#"(?i)\b(?P<k>[a-z0-9_]*(password|passwd|pwd|secret|api_?key|apikey|access_?token|auth_?token|client_?secret|private_?key)[a-z0-9_]*)["']?\s*[:=]\s*["'](?P<v>[^"'\s]{8,})["']"#)
-            .ex(r"(?i)process\.env|os\.environ|getenv|ENV\[|example|placeholder|your[_-]|changeme|xxxx|\*\*\*|<[a-z_]+>|\$\{|\{\{|dummy|sample|fake|redacted|test|lorem|i18n|label|message|translate|autoComplete|autocomplete|new-password|current-password|one-time-code")
+            .ex(r"(?i)process\.env|os\.environ|getenv|ENV\[|example|placeholder|your[_-]|changeme|xxxx|\*\*\*|<[a-z_]+>|\$\{|\{\{|dummy|sample|fake|redacted|test|lorem|i18n|label|message|translate|autoComplete|autocomplete|new-password|current-password|one-time-code|\btu_|\bsu_|\bmi_|<Text|codeLine|:'")
             .secret(None)
             .d("A credential is hardcoded as a string literal. Source code gets shared, cloned, logged and bundled; secrets inside it leak.",
                "Move the value to an environment variable / secret manager and rotate it.",
@@ -536,7 +536,7 @@ fn build_rules() -> Vec<Rule> {
             .d("Formatting SQL with fmt.Sprintf or + allows injection.", "Use `$1`/`?` placeholders.", "db.Query(\"SELECT * FROM users WHERE id = $1\", id)"),
         rule("sqli-ruby", SqlInjection, High, "CWE-89", RB, "SQL with string interpolation (Ruby)", r#"\.(where|find_by_sql|execute|order|select|joins)\s*\(\s*"[^"]*#\{"#)
             .d("Interpolating into ActiveRecord SQL fragments is injectable.", "Use hash conditions or `?` placeholders.", "User.where(\"email = ?\", params[:email])"),
-        rule("sqli-csharp", SqlInjection, High, "CWE-89", CS, "SQL built with concatenation (C#)", r#"(?i)(new\s+SqlCommand\s*\(\s*("[^"]*"\s*\+|\$")|FromSqlRaw\s*\(\s*\$")"#)
+        rule("sqli-csharp", SqlInjection, High, "CWE-89", CS, "SQL built with concatenation (C#)", r#"(?i)(new\s+SqlCommand\s*\(\s*("[^"]*"\s*\+|\$")|(?:FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync|SqlQueryRaw)\s*\(\s*(?:\$"|"[^"]*"\s*\+))"#)
             .d("SQL built with + or interpolated strings is injectable.", "Use SqlParameter / FromSqlInterpolated.", "cmd.Parameters.AddWithValue(\"@id\", id);"),
 
         // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ NoSQL Injection Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
@@ -721,7 +721,7 @@ fn build_rules() -> Vec<Rule> {
             .d("unserialize on attacker input enables PHP object injection (often RCE).", "Use json_decode.", "$data = json_decode($raw, true);"),
         rule("deser-java", Deserialization, High, "CWE-502", JAVA, "Java native deserialization", r"new\s+ObjectInputStream\s*\(|new\s+XMLDecoder\s*\(")
             .d("Java deserialization of untrusted data is a common RCE vector.", "Use JSON with explicit types, or an ObjectInputFilter allow-list.", "ois.setObjectInputFilter(filter);"),
-        rule("deser-node-serialize", Deserialization, Critical, "CWE-502", JS, "node-serialize library (known RCE)", r#"require\(\s*["']node-serialize["']\s*\)|from\s+["']node-serialize["']"#)
+        rule("deser-node-serialize", Deserialization, Critical, "CWE-502", JS, "node-serialize library (known RCE)", r#"require\(\s*["']node-serialize["']\s*\)|from\s+["']node-serialize["']|\bserialize\.unserialize\s*\("#)
             .d("node-serialize's unserialize executes functions embedded in data (CVE-2017-5941).", "Remove node-serialize; use JSON.", "JSON.parse(cookie)"),
         rule("deser-csharp", Deserialization, High, "CWE-502", CS, "Dangerous .NET deserializer", r"BinaryFormatter|LosFormatter|NetDataContractSerializer|TypeNameHandling\s*=\s*TypeNameHandling\.(All|Auto|Objects)")
             .d("These serializers allow type confusion leading to RCE.", "Use System.Text.Json without polymorphic type handling.", "JsonSerializer.Deserialize<Dto>(json)"),
@@ -730,7 +730,7 @@ fn build_rules() -> Vec<Rule> {
             .d("Marshal/YAML.load on untrusted data can execute code.", "Use JSON or YAML.safe_load.", "YAML.safe_load(str)"),
 
         // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Auth & JWT Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
-        rule("jwt-alg-none", AuthJwt, Critical, "CWE-347", CODE, "JWT 'none' algorithm allowed", r#"(?i)algorithms?\s*[:=]\s*\[?\s*["']none["']"#)
+        rule("jwt-alg-none", AuthJwt, Critical, "CWE-347", CODE, "JWT 'none' algorithm allowed", r#"(?i)algorithms?\s*[:=]\s*\[?[^\]\n]*["']none["']"#)
             .d("Accepting alg=none means tokens are not verified at all: anyone can forge an admin token.", "Allow only a specific algorithm (HS256/RS256).", "jwt.verify(token, secret, { algorithms: ['HS256'] });"),
         rule("jwt-decode-no-verify", AuthJwt, Medium, "CWE-347", JS, "jwt.decode() does not verify signatures", r"\bjwt\.decode\s*\(")
             .d("jsonwebtoken's decode() only base64-decodes. Using it for auth decisions lets attackers forge tokens.", "Use jwt.verify() for anything security related.", "const payload = jwt.verify(token, process.env.JWT_SECRET!);"),

@@ -16,7 +16,7 @@ live site you own:
 
 ### Benchmarks and real-world evaluation
 
-302 planted bugs with an answer key (`EXPECTED.json`) plus 100+ safe cases that must not be flagged.
+325 planted bugs with an answer key (`EXPECTED.json`) plus 100+ safe cases that must not be flagged.
 `cd backend && cargo test --release benchmark -- --nocapture` prints every result.
 
 | Set | Bugs | What it is | First run (before tuning for it) | Now |
@@ -25,19 +25,29 @@ live site you own:
 | `holdout-ai-app` | 28 | Hono, Flask, Laravel, Go, SvelteKit, Supabase Edge, Firebase | 23/28 (82%) | 28/28 |
 | `holdout2-ai-app` | 11 | Mostly cross-file (tRPC, Remix, Django, Express services) | 7/11 (64%) | 11/11 |
 | `holdout3-ai-app` | 33 | NestJS, Workers, Next RSC/actions, FastAPI, Flask, Rails, compose, Clerk | 21/33 (64%) | 33/33 |
+| `holdout4-ai-app` | 23 | Nuxt, SvelteKit, Astro, Spring, ASP.NET, GORM, Django REST, AI agent tools | 12/23 (52%) | 23/23 |
 | `corpus` (synthetic) | 165 | Every framework source x sink, plus safe twins (`samples/corpus/generate.py`) | - | 165/165 |
 
 All sets currently have 0 false positives. **The honest number is the first run**: on code it had never
-seen, the engine found 64-82% of planted bugs; each holdout's misses were then fixed as generic
+seen, the engine found 52-82% of planted bugs; each holdout's misses were then fixed as generic
 improvements. A new holdout is needed to measure the current engine on unseen code.
 
-**Real-world check:** 50 public AI-built repos from GitHub (Lovable, Bolt and Supabase/Next.js apps),
-scanned but never executed. A stratified random sample of 100 high/critical findings had ~22% false
-positives; after fixing those classes, a fresh sample of 36 had ~14%. Every new sample still turns up
-new false-positive patterns, so expect roughly 1 in 7 high/critical findings to need a second look.
-Confirmed real bugs include hardcoded admin logins, Supabase service_role keys and Firebase private
-keys in committed .env files, Gemini keys in browser code, admin APIs without auth, authorization
-based on user-editable `user_metadata`, and RLS policies that let anyone update or delete rows.
+**Real-world check (false positives on high/critical findings):**
+
+| Set | Repos | Used for tuning? | False positives | Uncertain |
+|---|---|---|---|---|
+| Tuning set, sample 1 | 50 | yes | 22% (100 findings) | 3% |
+| Tuning set, fresh sample after fixes | 50 | yes | 14% (36 findings) | 6% |
+| Validation set 1 (never seen) | 27 | no, measured first | **37%** (60 findings) | 10% |
+| Validation set 2 (never seen, after fixing validation 1's classes) | 27 | no, measured first | **28%** (60 findings) | 30% |
+
+The validation sets are the honest numbers: on apps the engine has never seen, roughly 1 in 3 high or
+critical findings is wrong today. The tuning-set numbers looked better because fixes were made on those
+same apps. Most remaining noise comes from heuristic checks (ownership/IDOR, serverless auth, how
+`user_metadata` is used, prompt construction) that need context a pattern can't see. Confirmed real
+bugs include committed `.env` files with Supabase service_role keys, Firebase private keys and Vercel
+tokens, AI keys in browser code, hardcoded admin logins, admin APIs and Server Actions without auth,
+and RLS policies that let anyone update or delete rows.
 
 Performance: 50 repos (about 2.8M lines) scan in ~80 s; a typical app under 100k lines takes 1-4 s.
 
