@@ -609,7 +609,7 @@ fn build_rules() -> Vec<Rule> {
             .d("Starting processes with user-controlled arguments can lead to command injection.", "Use a fixed executable and ArgumentList.", "psi.ArgumentList.Add(file);"),
 
         // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Code Injection Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
-        rule("code-js-eval", CodeInjection, High, "CWE-95", JS, "eval() usage", r"(^|[^.\w])eval\s*\(")
+        rule("code-js-eval", CodeInjection, High, "CWE-95", JS, "eval() usage", r"(^|[^.\w$])eval\s*\(")
             .d("eval executes strings as code; with any user influence this is remote code execution (server) or XSS (browser).", "Use JSON.parse for data, or a lookup table for dynamic behavior.", "const data = JSON.parse(input);"),
         rule("code-js-new-function", CodeInjection, High, "CWE-95", JS, "new Function() usage", r"new\s+Function\s*\(")
             .d("new Function compiles strings into code, equivalent to eval.", "Avoid dynamic code generation.", "const handlers = { add: (a,b)=>a+b };"),
@@ -744,7 +744,7 @@ fn build_rules() -> Vec<Rule> {
             .auto(r#"(jwt\.(encode|decode)\s*\([^,]+,\s*)["'][^"']+["']"#, r#"${1}os.environ["JWT_SECRET"]"#)
             .d("Hardcoded signing secret allows token forgery.", "Use an environment variable.", r#"jwt.encode(payload, os.environ["JWT_SECRET"], algorithm="HS256")"#),
         rule("auth-plaintext-password-compare", AuthJwt, High, "CWE-256", CODE, "Plaintext password comparison", r"(?i)[\w.\[\]']*password\w*['\]]*\s*(===|==|!==|!=)\s*[\w.\[\]']*password")
-            .ex(r"(?i)confirm|repeat|retype|length|null|undefined|None|hash|bcrypt|compare|verify")
+            .ex(r"(?i)confirm|repeat|retype|length|null|undefined|None|hash|bcrypt|compare|verify|new_?password|old_?password|current_?password|password_?code|otp|\bpin\b")
             .d("Comparing passwords directly means they are stored in plaintext (or can be). A DB leak exposes every user's password.",
                "Store bcrypt/argon2 hashes and compare with the library's constant-time verify.", "const ok = await bcrypt.compare(input, user.passwordHash);"),
         rule("auth-weak-bcrypt", AuthJwt, Medium, "CWE-916", JS, "bcrypt cost factor below 10", r"bcrypt\.(hash|hashSync|genSalt|genSaltSync)\s*\([^)]*\b[1-9]\s*\)")
@@ -870,9 +870,10 @@ fn build_rules() -> Vec<Rule> {
         rule("misconfig-k8s-privileged", Misconfig, High, "CWE-250", CFG, "Privileged container", r"privileged\s*:\s*true|allowPrivilegeEscalation\s*:\s*true")
             .auto(r"(privileged|allowPrivilegeEscalation)\s*:\s*true", "${1}: false")
             .d("Privileged containers can take over the host node.", "Disable privilege.", "securityContext: { privileged: false, allowPrivilegeEscalation: false }"),
-        rule("misconfig-gha-injection", Misconfig, High, "CWE-78", CFG, "GitHub Actions script injection", r"\$\{\{\s*github\.event\.(issue|pull_request|comment|review|head_commit|discussion)\.[^}]*(title|body|message|name|ref|label)")
+        rule("misconfig-gha-injection", Misconfig, High, "CWE-78", CFG, "GitHub Actions script injection", r"\$\{\{\s*github\.event\.(issue|pull_request|comment|review|head_commit|discussion)\.(?:[\w]+\.)*(title|body|message|name|ref|label)\b")
+            .ex(r"^\s*-?\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*\$\{\{|base\.ref")
             .d("Untrusted PR/issue text interpolated into `run:` executes as shell code in your CI (can steal secrets).", "Pass it through an env variable and quote it.", "env:\n  TITLE: ${{ github.event.issue.title }}\nrun: echo \"$TITLE\""),
-        rule("misconfig-gha-prt", Misconfig, Medium, "CWE-829", CFG, "pull_request_target workflow trigger", r"^\s*pull_request_target\s*:?")
+        rule("misconfig-gha-prt", Misconfig, Low, "CWE-829", CFG, "pull_request_target workflow trigger", r"^\s*-?\s*pull_request_target\b|^\s*on\s*:.*\bpull_request_target\b")
             .d("pull_request_target runs with secrets; checking out PR code there lets forks steal them.", "Use pull_request, or never check out the PR head.", "on: pull_request"),
 
         // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Mass Assignment / Prototype Pollution Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬

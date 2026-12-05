@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Pod
+spec:
+  hostPID: true
+  containers:
+    - name: a
+      image: nginx:1.27

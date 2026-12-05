@@ -96,6 +96,8 @@ mod tests {
         let osv = std::env::var("OSV_TEST").is_ok_and(|v| v == "1");
         let s = super::run("benchmark-ai-app", osv);
         report("Benchmark", &s);
+        let c = super::run("corpus", false);
+        report("Corpus (synthetic)", &c);
         assert!(s.missed.is_empty(), "benchmark regressions: {:?}", s.missed);
         assert!(s.false_positives.is_empty(), "false positives: {:?}", s.false_positives);
     }
@@ -105,6 +107,7 @@ mod tests {
     fn benchmark_holdout() {
         report("Holdout", &super::run("holdout-ai-app", false));
         report("Holdout 2", &super::run("holdout2-ai-app", false));
+        report("Holdout 3", &super::run("holdout3-ai-app", false));
     }
 }
 

@@ -34,7 +34,7 @@ fn re(s: &str) -> Regex {
 
 // ── Sources ──
 static JS_SRC: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"\breq(?:uest)?\.(?:query|body|params|headers|cookies|files?)\b|\bsearchParams\.get\(|\.nextUrl\.searchParams\b|\buseSearchParams\(\)|\bformData\.get(?:All)?\(|\bObject\.fromEntries\(\s*(?:await\s+)?\w*[fF]orm[dD]ata|\breq(?:uest)?\.(?:json|formData|text)\(\)|\blocation\.(?:search|hash)\b|\bevent\.(?:body|queryStringParameters|pathParameters)\b|\bctx\.(?:query|params|request\.body)\b|\buseParams\(\)|\bc\.req\.(?:query|queries|param|json|parseBody|header|formData|text)\(|\bc\.req\.valid\(")
+    re(r"\breq(?:uest)?\.(?:query|body|params|headers|cookies|files?)\b|\bsearchParams\.get\(|\.nextUrl\.searchParams\b|\buseSearchParams\(\)|\bformData\.get(?:All)?\(|\bObject\.fromEntries\(\s*(?:await\s+)?\w*[fF]orm[dD]ata|\breq(?:uest)?\.(?:json|formData|text)\(\)|\blocation\.(?:search|hash)\b|\bevent\.(?:body|queryStringParameters|pathParameters)\b|\bctx\.(?:query|params|request\.body)\b|\buseParams\(\)|\bc\.req\.(?:query|queries|param|json|parseBody|header|formData|text)\(|\bc\.req\.valid\(|\breq\.get\(|\.originalname\b")
 });
 static PY_SRC: LazyLock<Regex> = LazyLock::new(|| {
     re(r"\brequest\.(?:args|form|json|values|data|files|cookies|headers|query_params|path_params|GET|POST|body|get_json)\b|\binput\(")
@@ -142,6 +142,8 @@ static SINKS: LazyLock<Vec<Sink>> = LazyLock::new(|| {
         // Path traversal
         sink(JS, r"\b(?:readFile|readFileSync|createReadStream|writeFile|writeFileSync|appendFile|unlink|unlinkSync|rm|rmSync|readdir|sendFile|download|open)\s*\(", true, PathTraversal, High, "CWE-22", "taint-path-js",
              "a file path", "Resolve the path, then verify it stays inside the intended folder (or use path.basename and an allowlist).", "const p = path.resolve(UPLOADS, name);\nif (!p.startsWith(UPLOADS + path.sep)) throw new Error('bad path');"),
+        sink(PY, r"\.save\s*\(", true, PathTraversal, High, "CWE-22", "taint-path-py-save",
+             "a file path", "Save uploads under a generated name (uuid) or werkzeug's secure_filename, never the client's filename.", "f.save(os.path.join(UPLOADS, secure_filename(f.filename)))"),
         sink(PY, r"\bopen\s*\(|\b(?:FileResponse|send_file|send_from_directory)\s*\(|\bos\.(?:remove|unlink|rmdir|listdir)\s*\(|\bshutil\.\w+\s*\(", true, PathTraversal, High, "CWE-22", "taint-path-py",
              "a file path", "Use werkzeug's secure_filename / os.path.basename and check the resolved path stays inside the base folder.", "p = (BASE / name).resolve()\nif BASE.resolve() not in p.parents: abort(400)"),
         sink(PHP, r"\b(?:include|require|include_once|require_once|file_get_contents|fopen|readfile|unlink|file_put_contents)\b\s*\(?", true, PathTraversal, High, "CWE-22", "taint-path-php",
@@ -164,6 +166,8 @@ static SINKS: LazyLock<Vec<Sink>> = LazyLock::new(|| {
              "a redirect", "Only redirect to relative paths that start with a single '/', or to an allowlist of URLs.", "if (next.startsWith('/') && !next.startsWith('//')) location.href = next;"),
         sink(PY, r"\b(?:redirect|RedirectResponse|HttpResponseRedirect)\s*\(", true, OpenRedirect, Medium, "CWE-601", "taint-redirect-py",
              "a redirect", "Use url_has_allowed_host_and_scheme / only allow relative paths.", "if not next.startswith('/') or next.startswith('//'): next = '/'"),
+        sink(PHP, r"\bredirect\s*\(|->away\s*\(", true, OpenRedirect, Medium, "CWE-601", "taint-redirect-laravel",
+             "a redirect", "Only allow relative paths or an allowlist.", "return redirect()->to('/dashboard');"),
         sink(PHP, r#"\bheader\s*\(\s*["']Location:"#, false, OpenRedirect, Medium, "CWE-601", "taint-redirect-php",
              "a redirect", "Only allow relative paths or an allowlist.", "header('Location: /dashboard');"),
         sink(RB, r"\bredirect_to\s*\(?", false, OpenRedirect, Medium, "CWE-601", "taint-redirect-ruby",
@@ -206,7 +210,19 @@ static ORM_WRITE: LazyLock<Regex> = LazyLock::new(|| {
 static WHOLE_INLINE: LazyLock<Regex> = LazyLock::new(|| re(r"^\s*(?:req(?:uest)?\.body|\$request->all\(\)|\$request->input\(\)|request\.get_json\(\)|request\.json|params\.permit!|Object\.fromEntries\(\s*(?:await\s+)?\w*[fF]orm[dD]ata\w*\s*\))\s*$"));
 /// Ternary/guard validation of a redirect target, e.g. `x?.startsWith("/") && !x.startsWith("//") ? x : "/"`.
 static VALIDATED: LazyLock<Regex> = LazyLock::new(|| re(r#"\.startsWith\(\s*["'`]/["'`]\s*\).*\?|\b(?:isSafeUrl|isRelative\w*|isAllowed\w*|ALLOWED_\w+\.(?:has|includes))\("#));
+static STRING_CALL: LazyLock<Regex> = LazyLock::new(|| re(r"\bString\([^()]*\)|[\w.]+\.toString\(\)"));
 static STRINGIFY: LazyLock<Regex> = LazyLock::new(|| re(r"\breq(?:uest)?\.params\b|\bString\(|\.toString\(\)|\.trim\(\)|\.to(?:Lower|Upper)Case\(\)|\.normalize\(|^\s*`|\.slice\(|\.substring\("));
+static NEST_PARAM: LazyLock<Regex> = LazyLock::new(|| re(r"@(?:Query|Body|Param|Headers|UploadedFile|UploadedFiles|Req)\([^)]*\)\s*([A-Za-z_$][\w$]*)"));
+/// Real verification of a caller (not just reading the Authorization header).
+static AUTH_VERIFY: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"\.auth\.getUser\(|getClaims\(|verifyIdToken|jwt\.verify|jwtVerify|verifyToken|getServerSession|currentUser\(|requireAuth|withAuth|(?:^|[^.\w])auth\(\)|context\.auth")
+});
+static PY_WEBHOOK_ROUTE: LazyLock<Regex> = LazyLock::new(|| re(r#"^@\w+\.(?:post|route|api_route)\(\s*["'][^"']*webhook"#));
+static PY_ADMIN_ROUTE: LazyLock<Regex> = LazyLock::new(|| re(r#"^@\w+\.(?:route|post|put|patch|delete)\(\s*["'][^"']*/admin"#));
+static PY_AUTH_DECORATOR: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^@\w*(?:login_required|admin_required|auth|jwt_required|permission|roles?_required|requires?_)|Depends\(\s*\w*(?:user|admin|auth)"));
+static PY_WRITE_METHOD: LazyLock<Regex> = LazyLock::new(|| re(r#"methods\s*=\s*\[[^\]]*["'](?:DELETE|POST|PUT|PATCH)["']|^@\w+\.(?:post|put|patch|delete)\("#));
+static IDOR_WRITE: LazyLock<Regex> = LazyLock::new(|| re(r"\.(?:update|delete|destroy)\s*\(|\.(?:where|eq)\s*\("));
+static OWNER_CHECK: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)session\??\.user\??\.id|user\??\.id\b|userId|user_id|ownerId|owner_id|authorId|createdBy|\.can\(|\bauthorize\w*\(|\bpolicy\w*\("));
 static HTML_HINT: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)html|markup|render|template|page|view"));
 static PROMPT_VAR: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)prompt|system|instruction|persona"));
 
@@ -563,14 +579,29 @@ fn functions(f: &SourceFile, lines: &[&str]) -> Vec<(String, Vec<String>, usize,
 }
 
 fn ctx_for<'a>(f: &'a SourceFile, summaries: &'a Summaries) -> Ctx<'a> {
-    let import_text: String = f.content.lines().filter(|l| IMPORT_LINE.is_match(l)).collect::<Vec<_>>().join("\n");
-    let callable = summaries
-        .iter()
-        .filter(|(name, defs)| {
-            defs.iter().any(|d| d.file == f.rel) || has_word(&import_text, name)
-        })
-        .map(|(n, _)| n.clone())
-        .collect();
+    // Names this file can call: identifiers on import lines plus functions defined here.
+    let mut callable = HashSet::new();
+    if !summaries.is_empty() {
+        for l in f.content.lines() {
+            let is_import = IMPORT_LINE.is_match(l);
+            let def = if is_import { None } else { JS_DEF.captures(l).or_else(|| PY_DEF_ANY.captures(l)) };
+            if is_import {
+                for w in l.split(|c: char| !is_ident(c)).filter(|w| !w.is_empty()) {
+                    if summaries.contains_key(w) {
+                        callable.insert(w.to_string());
+                    }
+                }
+            } else if let Some(c) = def {
+                for g in [1usize, 2, 3, 5] {
+                    if let Some(m) = c.get(g) {
+                        if summaries.contains_key(m.as_str()) {
+                            callable.insert(m.as_str().to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
     let client = f.lang == Js
         && !SERVER_MARKERS.is_match(&f.content)
         && !f.rel.contains("pages/api/")
@@ -660,14 +691,38 @@ struct StepOut {
     returned: Option<(usize, String)>,
 }
 
+/// Number of letters inside string literals on a line (instruction text, not just "" defaults).
+fn literal_text_len(s: &str) -> usize {
+    let mut n = 0;
+    let mut quote: Option<char> = None;
+    for c in s.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) if c.is_alphabetic() => n += 1,
+            Some(_) => {}
+            None if matches!(c, '"' | '\'' | '`') => quote = Some(c),
+            None => {}
+        }
+    }
+    n
+}
+
 /// Analyses one line: sinks, calls into summarized functions, then assignments.
 fn step(st: &mut State, cx: &Ctx, i: usize, raw: &str) -> StepOut {
     let lang = cx.lang;
     let mut out = StepOut::default();
     let code = strip_strings(raw, lang);
 
-    // ── sinks ──
-    for s in SINKS.iter().filter(|s| s.langs.contains(&lang)) {
+    // ── sinks (prefiltered with one RegexSet pass) ──
+    let mut matched: Vec<usize> = SINK_ONLY_SETS.get(&lang).map(|(set, ids)| set.matches(&code).into_iter().map(|k| ids[k]).collect()).unwrap_or_default();
+    if let Some((set, ids)) = SINK_ONLY_SETS.get(&lang) {
+        if code.len() == raw.len() && (raw.contains("spawn") || raw.contains("execFile")) {
+            matched.extend(set.matches(raw).into_iter().map(|k| ids[k]).filter(|&i| SINKS[i].id.ends_with("-shell")));
+            matched.sort_unstable();
+            matched.dedup();
+        }
+    }
+    for s in matched.iter().map(|&i| &SINKS[i]) {
         // Sinks that identify the program by a string literal (e.g. spawn("sh", ...)) are matched on the raw line.
         let m = match s.re.find(&code) {
             Some(m) => m,
@@ -689,6 +744,10 @@ fn step(st: &mut State, cx: &Ctx, i: usize, raw: &str) -> StepOut {
             continue; // argument list without a shell: no shell injection
         }
         let mut arg = arg;
+        // Inline validation inside the sink call, e.g. redirect(v.startsWith('/') && !v.startsWith('//') ? v : '/').
+        if s.cat == Category::OpenRedirect && VALIDATED.is_match(raw) {
+            continue;
+        }
         if s.cat == Category::Ssrf {
             if cx.client {
                 continue; // a browser fetch can't reach the server's internal network
@@ -707,6 +766,9 @@ fn step(st: &mut State, cx: &Ctx, i: usize, raw: &str) -> StepOut {
     if lang == Js && cx.mongo {
         if let Some(m) = NOSQL_SINK.find(&code) {
             let arg = first_arg(&code[m.end()..]);
+            // String(x) / x.toString() inside the query object can't carry operators.
+            let arg_owned = STRING_CALL.replace_all(arg, " __str__ ").into_owned();
+            let arg = arg_owned.as_str();
             let only_strings = source_re(lang).is_none_or(|r| r.find_iter(arg).all(|m| m.as_str().contains("params")))
                 && st.vars.keys().filter(|v| st.uses(arg, v)).all(|v| st.stringy.contains(v));
             if arg.trim_start().starts_with('{') && !only_strings {
@@ -833,7 +895,7 @@ fn step(st: &mut State, cx: &Ctx, i: usize, raw: &str) -> StepOut {
         match taint_of(st, cx, &rhs_code).filter(|_| !validated) {
             Some((origin, what)) => {
                 // Prompt built from user input
-                if PROMPT_VAR.is_match(&name) && (rhs.contains('"') || rhs.contains('\'') || rhs.contains('`')) {
+                if PROMPT_VAR.is_match(&name) && literal_text_len(&rhs) >= 12 {
                     out.hits.push(Hit {
                         line: i,
                         cat: Category::AiLlm,
@@ -868,71 +930,133 @@ fn step(st: &mut State, cx: &Ctx, i: usize, raw: &str) -> StepOut {
 
 /// Summaries for every function in the project, refined over a few rounds so chains
 /// (route -> service -> repository) are followed.
-pub fn summarize(files: &[SourceFile]) -> Summaries {
-    let defs: Vec<(usize, Vec<(String, Vec<String>, usize, usize)>)> = files
-        .iter()
-        .enumerate()
-        .filter(|(_, f)| matches!(f.lang, Js | Py))
-        .map(|(i, f)| {
-            let lines: Vec<&str> = f.content.lines().collect();
-            (i, functions(f, &lines))
+static SINK_SETS: LazyLock<Vec<(Lang, regex::RegexSet)>> = LazyLock::new(|| {
+    [Js, Py]
+        .into_iter()
+        .map(|l| {
+            let mut pats: Vec<String> = SINKS.iter().filter(|s| s.langs.contains(&l)).map(|s| s.re.as_str().to_string()).collect();
+            pats.push(ORM_WRITE.as_str().to_string());
+            pats.push(NOSQL_SINK.as_str().to_string());
+            (l, regex::RegexSet::new(pats).unwrap())
         })
-        .filter(|(_, d)| !d.is_empty())
-        .collect();
+        .collect()
+});
+
+/// Per language: a RegexSet over the SINKS patterns and the SINKS index of each entry.
+static SINK_ONLY_SETS: LazyLock<HashMap<Lang, (regex::RegexSet, Vec<usize>)>> = LazyLock::new(|| {
+    [Js, Py, Php, Go, Ruby, Java]
+        .into_iter()
+        .map(|l| {
+            let ids: Vec<usize> = SINKS.iter().enumerate().filter(|(_, s)| s.langs.contains(&l)).map(|(i, _)| i).collect();
+            (l, (regex::RegexSet::new(ids.iter().map(|&i| SINKS[i].re.as_str())).unwrap(), ids))
+        })
+        .collect()
+});
+
+struct FnInfo {
+    file: usize,
+    name: String,
+    params: Vec<String>,
+    start: usize,
+    end: usize,
+    /// Body can reach a sink or return something on its own (worth summarizing in round 0).
+    interesting: bool,
+    /// Names called in the body.
+    calls: HashSet<String>,
+}
+
+/// Summaries for every function in the project, refined over a few rounds so chains
+/// (route -> service -> repository) are followed. Functions with no sink, no return of their
+/// inputs and no calls into summarized functions are skipped.
+pub fn summarize(files: &[SourceFile]) -> Summaries {
+    let mut fns: Vec<FnInfo> = Vec::new();
+    for (fi, f) in files.iter().enumerate().filter(|(_, f)| matches!(f.lang, Js | Py)) {
+        let lines: Vec<&str> = f.content.lines().collect();
+        let set = &SINK_SETS.iter().find(|(l, _)| *l == f.lang).unwrap().1;
+        for (name, params, start, end) in functions(f, &lines) {
+            if params.len() > 8 || end - start > 400 {
+                continue;
+            }
+            let body: Vec<String> = lines[start + 1..=end.min(lines.len() - 1)].iter().map(|l| strip_strings(l, f.lang)).collect();
+            let text = body.join("\n");
+            let ret_param = body.iter().any(|l| l.trim_start().starts_with("return") && params.iter().any(|p| p != "_" && uses_var(l, p, false)));
+            let returns_src = source_re(f.lang).is_some_and(|r| r.is_match(&text)) && text.contains("return");
+            let interesting = set.is_match(&text) || ret_param || returns_src;
+            let calls: HashSet<String> = calls(&text).into_iter().map(|(n, _)| n.to_string()).collect();
+            fns.push(FnInfo { file: fi, name, params, start, end, interesting, calls });
+        }
+    }
+
+    let mut current: HashMap<usize, FnSummary> = HashMap::new();
     let mut summaries: Summaries = HashMap::new();
-    for _round in 0..3 {
-        let mut next: Summaries = HashMap::new();
-        for (fi, fns) in &defs {
-            let f = &files[*fi];
+    for round in 0..3 {
+        let mut changed = false;
+        let mut ctx_cache: HashMap<usize, Ctx> = HashMap::new();
+        for (id, info) in fns.iter().enumerate() {
+            let relevant = if round == 0 { info.interesting } else { info.calls.iter().any(|c| summaries.contains_key(c)) };
+            if !relevant {
+                continue;
+            }
+            let f = &files[info.file];
+            let cx = ctx_cache.entry(info.file).or_insert_with(|| ctx_for(f, &summaries));
             let lines: Vec<&str> = f.content.lines().collect();
-            let cx = ctx_for(f, &summaries);
-            for (name, params, start, end) in fns {
-                if params.len() > 8 || end - start > 400 {
-                    continue;
+            let sum = summarize_fn(f, &lines, cx, info);
+            let useful = sum.returns_source || sum.returns.iter().any(|x| *x) || !sum.sinks.is_empty();
+            let before = current.get(&id).map(|s| (s.sinks.len(), s.returns.clone(), s.returns_source));
+            if useful {
+                if before != Some((sum.sinks.len(), sum.returns.clone(), sum.returns_source)) {
+                    changed = true;
                 }
-                let mut sum = FnSummary { file: f.rel.clone(), params: params.clone(), returns: vec![false; params.len()], ..Default::default() };
-                let body = |st: &mut State, mut on: Box<dyn FnMut(StepOut) + '_>| {
-                    for (i, raw) in lines.iter().enumerate().take(end + 1).skip(start + 1) {
-                        if raw.len() > 2000 || f.lang.is_comment(raw.trim_start()) {
-                            continue;
-                        }
-                        on(step(st, &cx, i, raw));
-                    }
-                };
-                // Does it return request data on its own?
-                let mut st = State::new(f.lang);
-                let mut rs = false;
-                body(&mut st, Box::new(|o| rs |= o.returned.is_some()));
-                sum.returns_source = rs;
-                // Each parameter on its own.
-                for (k, p) in params.iter().enumerate() {
-                    if p == "_" || p.is_empty() {
-                        continue;
-                    }
-                    let mut st = State::new(f.lang);
-                    st.vars.insert(p.clone(), (*start, format!("`{p}`")));
-                    st.whole.insert(p.clone());
-                    let mut sinks = Vec::new();
-                    let mut returns = false;
-                    body(
-                        &mut st,
-                        Box::new(|o| {
-                            returns |= o.returned.is_some();
-                            sinks.extend(o.hits.into_iter().map(|h| (f.rel.clone(), h)));
-                            sinks.extend(o.remote);
-                        }),
-                    );
-                    sum.returns[k] = returns;
-                    sum.sinks.extend(sinks.into_iter().map(|(file, h)| (k, file, h)));
-                }
-                if sum.returns_source || sum.returns.iter().any(|x| *x) || !sum.sinks.is_empty() {
-                    next.entry(name.clone()).or_default().push(sum);
-                }
+                current.insert(id, sum);
             }
         }
-        summaries = next;
+        summaries = HashMap::new();
+        for (id, sum) in &current {
+            summaries.entry(fns[*id].name.clone()).or_default().push(sum.clone());
+        }
+        if round > 0 && !changed {
+            break;
+        }
     }
     summaries
+}
+
+fn summarize_fn(f: &SourceFile, lines: &[&str], cx: &Ctx, info: &FnInfo) -> FnSummary {
+    let (start, end) = (info.start, info.end);
+    let params = &info.params;
+    let mut sum = FnSummary { file: f.rel.clone(), params: params.clone(), returns: vec![false; params.len()], ..Default::default() };
+    let body = |st: &mut State, on: &mut dyn FnMut(StepOut)| {
+        for (i, raw) in lines.iter().enumerate().take(end + 1).skip(start + 1) {
+            if raw.len() > 2000 || f.lang.is_comment(raw.trim_start()) {
+                continue;
+            }
+            on(step(st, cx, i, raw));
+        }
+    };
+    // Does it return request data on its own?
+    let mut st = State::new(f.lang);
+    let mut rs = false;
+    body(&mut st, &mut |o| rs |= o.returned.is_some());
+    sum.returns_source = rs;
+    // Each parameter on its own.
+    for (k, p) in params.iter().enumerate() {
+        if p == "_" || p.is_empty() {
+            continue;
+        }
+        let mut st = State::new(f.lang);
+        st.vars.insert(p.clone(), (start, format!("`{p}`")));
+        st.whole.insert(p.clone());
+        let mut sinks = Vec::new();
+        let mut returns = false;
+        body(&mut st, &mut |o| {
+            returns |= o.returned.is_some();
+            sinks.extend(o.hits.into_iter().map(|h| (f.rel.clone(), h)));
+            sinks.extend(o.remote);
+        });
+        sum.returns[k] = returns;
+        sum.sinks.extend(sinks.into_iter().map(|(file, h)| (k, file, h)));
+    }
+    sum
 }
 
 /// Taint analysis for the whole project. Result is indexed like `files`; hits reached through
@@ -970,7 +1094,11 @@ fn route_path(rel: &str) -> String {
 }
 
 pub fn trace_all(files: &[SourceFile]) -> Vec<Vec<Hit>> {
+    let t0 = std::time::Instant::now();
     let summaries = summarize(files);
+    if std::env::var("SCAN_TIMING").is_ok() {
+        eprintln!("timing: summaries {} ms ({} names)", t0.elapsed().as_millis(), summaries.len());
+    }
     let mw = middleware_of(files);
     let index: HashMap<&str, usize> = files.iter().enumerate().map(|(i, f)| (f.rel.as_str(), i)).collect();
     let mut out: Vec<Vec<Hit>> = vec![Vec::new(); files.len()];
@@ -1073,6 +1201,12 @@ fn trace_file(f: &SourceFile, summaries: &Summaries, mw: &Middleware) -> (Vec<Hi
                 }
             }
         }
+        // NestJS: @Query()/@Body()/@Param()/@Headers()/@UploadedFile() parameters are request data.
+        if lang == Js {
+            for c in NEST_PARAM.captures_iter(raw) {
+                st.vars.insert(c[1].to_string(), (i, format!("the `{}` request parameter", &c[1])));
+            }
+        }
         let o = step(&mut st, &cx, i, raw);
         hits.extend(o.hits);
         remote.extend(o.remote);
@@ -1114,12 +1248,59 @@ static DATA_WRITE: LazyLock<Regex> = LazyLock::new(|| {
 static SERVERLESS_HANDLER: LazyLock<Regex> = LazyLock::new(|| {
     re(r"\bDeno\.serve\s*\(|^\s*serve\s*\(\s*async|\bfunctions\.(?:https\.onRequest|region\([^)]*\)\.https\.onRequest)\s*\(|\bonRequest\s*\(|^export\s+(?:const|async\s+function)\s+handler\b|^exports\.handler\s*=")
 });
+/// Functions that are meant to run without a user session (scheduled jobs, queues, unsubscribe links, tests).
+static INTERNAL_FN: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)cron|queue|schedul|unsubscribe|selftest|self-test|health|test|seed|migrat|backup|digest"));
+static CRITICAL_OP: LazyLock<Regex> = LazyLock::new(|| re(r"\bauth\.admin\.\w+|setCustomUserClaims|admin\.auth\(\)\.(?:delete|update|create)\w*"));
 static PRIVILEGED_OP: LazyLock<Regex> = LazyLock::new(|| {
     re(r"\bauth\.admin\.|setCustomUserClaims|admin\.auth\(\)\.(?:delete|update|create)|\.(?:insert|update|upsert|delete)\s*\(|\.(?:set|update|delete|add)\s*\(\s*\{?|firestore\(\)\.|\bservice_role\b|SERVICE_ROLE")
 });
 
 fn file_checks(f: &SourceFile, lines: &[&str], use_server: bool, mw: &Middleware) -> Vec<Hit> {
     let mut out = Vec::new();
+    if f.lang == Py {
+        let mut decorators: Vec<&str> = Vec::new();
+        for (i, l) in lines.iter().enumerate() {
+            if l.starts_with('@') {
+                decorators.push(l);
+                continue;
+            }
+            if PY_DEF.is_match(l) && !decorators.is_empty() {
+                let end = lines.iter().enumerate().skip(i + 1).find(|(_, x)| !x.trim().is_empty() && !x.starts_with([' ', '\t'])).map(|(j, _)| j).unwrap_or(lines.len());
+                let body = lines[i..end].join("\n");
+                let route = decorators.iter().any(|d| PY_ROUTE_DECORATOR.is_match(d));
+                let authed = decorators.iter().any(|d| PY_AUTH_DECORATOR.is_match(d)) || PY_AUTH_DECORATOR.is_match(l) || AUTH_VERIFY.is_match(&body);
+                if route && decorators.iter().any(|d| PY_WEBHOOK_ROUTE.is_match(d)) && !WEBHOOK_VERIFY.is_match(&body) {
+                    out.push(Hit {
+                        line: i,
+                        cat: Category::AuthJwt,
+                        sev: Severity::Critical,
+                        cwe: "CWE-345",
+                        rule_id: "webhook-no-signature-py",
+                        title: "Webhook accepts events without verifying the signature".into(),
+                        desc: "This webhook trusts whatever JSON is POSTed to it. Anyone can send a fake \"payment succeeded\" event and get orders marked as paid.".into(),
+                        fix: "Verify the provider's signature on the raw body before trusting the event.",
+                        example: "event = stripe.Webhook.construct_event(await request.body(), request.headers['stripe-signature'], WEBHOOK_SECRET)",
+                    });
+                } else if route && decorators.iter().any(|d| PY_ADMIN_ROUTE.is_match(d)) && decorators.iter().any(|d| PY_WRITE_METHOD.is_match(d)) && !authed {
+                    out.push(Hit {
+                        line: i,
+                        cat: Category::AccessControl,
+                        sev: Severity::High,
+                        cwe: "CWE-862",
+                        rule_id: "py-admin-route-no-auth",
+                        title: "Admin route changes data without an authentication check".into(),
+                        desc: "This /admin endpoint modifies data but has no login/role decorator and never checks the caller. Anyone can call it directly.".into(),
+                        fix: "Add an auth decorator (e.g. @login_required plus an admin role check) or a FastAPI dependency that verifies the user.",
+                        example: "@bp.route('/admin/users/<int:uid>', methods=['DELETE'])\n@login_required\n@admin_required\ndef delete_user(uid): ...",
+                    });
+                }
+                decorators.clear();
+            } else if !l.trim().is_empty() {
+                decorators.clear();
+            }
+        }
+        return out;
+    }
     if f.lang != Js {
         return out;
     }
@@ -1161,12 +1342,13 @@ fn file_checks(f: &SourceFile, lines: &[&str], use_server: bool, mw: &Middleware
         }
     }
     // Serverless functions (Supabase Edge, Firebase, Netlify/Lambda) doing privileged work with no auth check.
-    if !has_auth && !NEXT_ROUTE_FILE.is_match(&f.rel) && !WEBHOOK_HINT.is_match(&f.content) {
+    let internal_fn = INTERNAL_FN.is_match(&f.rel);
+    if !internal_fn && !AUTH_VERIFY.is_match(&f.content) && !NEXT_ROUTE_FILE.is_match(&f.rel) && !WEBHOOK_HINT.is_match(&f.content) {
         let handlers: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| SERVERLESS_HANDLER.is_match(l)).map(|(i, _)| i).collect();
         for (k, &start) in handlers.iter().enumerate() {
             let end = handlers.get(k + 1).copied().unwrap_or(lines.len());
             let body = lines[start..end].join("\n");
-            if let Some(op) = PRIVILEGED_OP.find(&body) {
+            if let Some(op) = CRITICAL_OP.find(&body).or_else(|| PRIVILEGED_OP.find(&body)) {
                 let critical = op.as_str().contains("setCustomUserClaims") || op.as_str().contains("auth.admin");
                 let op_line = start + body[..op.start()].matches('\n').count();
                 out.push(Hit {
@@ -1179,6 +1361,32 @@ fn file_checks(f: &SourceFile, lines: &[&str], use_server: bool, mw: &Middleware
                     desc: format!("This function is a public URL and performs `{}` without verifying the caller's identity. Anyone can invoke it directly (curl) - e.g. to grant themselves admin, invite users or modify data with admin privileges.", op.as_str().trim()),
                     fix: "Verify the caller first (Supabase: supabase.auth.getUser(jwt from the Authorization header); Firebase: admin.auth().verifyIdToken or use onCall with context.auth) and check their role.",
                     example: "const { data: { user } } = await supabase.auth.getUser(req.headers.get('Authorization')!.replace('Bearer ', ''));\nif (!user) return new Response('Unauthorized', { status: 401 });",
+                });
+            }
+        }
+    }
+    // Server Actions that check the session but never check the record belongs to the caller (IDOR).
+    if use_server && AUTH_VERIFY.is_match(&f.content) {
+        let mut fn_starts: Vec<(usize, String, String)> = lines.iter().enumerate().filter_map(|(i, l)| JS_EXPORTED_FN.captures(l).map(|c| (i, SERVER_ACTION_FN.captures(l).map(|n| n[1].to_string()).unwrap_or_default(), c[1].to_string()))).collect();
+        fn_starts.push((lines.len(), String::new(), String::new()));
+        for w in fn_starts.windows(2) {
+            let (start, name, params) = (&w[0].0, &w[0].1, &w[0].2);
+            let body = &lines[*start..w[1].0];
+            let ids: Vec<String> = param_names(params).into_iter().filter(|p| p.to_lowercase().ends_with("id")).collect();
+            if ids.is_empty() || OWNER_CHECK.is_match(&body.join("\n")) {
+                continue;
+            }
+            if let Some((k, _)) = body.iter().enumerate().find(|(_, l)| IDOR_WRITE.is_match(l) && DATA_WRITE.is_match(l) && ids.iter().any(|p| uses_var(l, p, false))) {
+                out.push(Hit {
+                    line: start + k,
+                    cat: Category::AccessControl,
+                    sev: Severity::High,
+                    cwe: "CWE-639",
+                    rule_id: "server-action-idor",
+                    title: format!("Server Action `{name}` changes a record by id without checking who owns it"),
+                    desc: format!("The action checks that someone is logged in, then updates/deletes the record whose id the caller sent ({}), without checking it belongs to them. Any logged-in user can change other users' data by sending a different id.", ids.join(", ")),
+                    fix: "Add the owner to the query (e.g. where id = ? AND userId = session.user.id) or load the record and compare its owner first.",
+                    example: "await db.update(projects).set({ name }).where(and(eq(projects.id, projectId), eq(projects.ownerId, session.user.id)));",
                 });
             }
         }

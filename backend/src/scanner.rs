@@ -3,7 +3,7 @@ use crate::report;
 use crate::taint;
 use crate::rules::{Category, CtxLine, Finding, Lang, Rule, Severity, ALL_CATEGORIES, RULES};
 use crate::state::{Scan, Stats, Status};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -170,8 +170,32 @@ pub fn analyze_with(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'
         .collect();
     let total_modules = ALL_CATEGORIES.len();
     // Data-flow traces, computed once per file and reported by the matching module.
+    let t0 = Instant::now();
     let traces: Vec<Vec<taint::Hit>> = taint::trace_all(files);
+    if std::env::var("SCAN_TIMING").is_ok() {
+        eprintln!("timing: data-flow {} ms", t0.elapsed().as_millis());
+    }
+    let t_rules = Instant::now();
     checks += files.iter().filter(|f| !traces.is_empty() && matches!(f.lang, Lang::Js | Lang::Py | Lang::Php | Lang::Go | Lang::Ruby | Lang::Java)).map(|f| f.content.lines().count() as u64 * 45).sum::<u64>();
+
+    // One RegexSet pass per line finds every signature that can match it; only those run fully.
+    let candidates: Vec<HashMap<usize, Vec<usize>>> = files
+        .iter()
+        .map(|f| {
+            let mut by_line: HashMap<usize, Vec<usize>> = HashMap::new();
+            let Some(sets) = RULE_SETS.get(&f.lang) else { return by_line };
+            for (i, line) in f.content.lines().enumerate() {
+                if line.len() > 3000 {
+                    continue; // minified / generated
+                }
+                let m: Vec<usize> = sets.iter().flat_map(|(set, ids)| set.matches(line).into_iter().map(move |k| ids[k])).collect();
+                if !m.is_empty() {
+                    by_line.insert(i, m);
+                }
+            }
+            by_line
+        })
+        .collect();
 
     for cat in line_categories {
         modules_run += 1;
@@ -185,17 +209,24 @@ pub fn analyze_with(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'
         // One finding per line per weakness type (CWE): overlapping signatures for the same bug
         // collapse, but different bugs on one line are all reported.
         let mut seen: HashSet<(String, usize, &'static str)> = HashSet::new();
-        for f in &targets {
-            let applicable: Vec<&&Rule> = rules.iter().filter(|r| r.applies_to(f.lang)).collect();
+        for (fi, f) in files.iter().enumerate() {
+            let applicable = rules.iter().filter(|r| r.applies_to(f.lang)).count();
+            if applicable == 0 {
+                continue;
+            }
+            let n_lines = f.content.lines().count();
+            checks += (applicable * n_lines) as u64;
+            let mut hit_lines: Vec<(&usize, &Vec<usize>)> = candidates[fi].iter().filter(|(_, ids)| ids.iter().any(|&ri| RULES[ri].cat == cat)).collect();
+            if hit_lines.is_empty() {
+                continue;
+            }
+            hit_lines.sort_by_key(|(i, _)| **i);
             let lines: Vec<&str> = f.content.lines().collect();
-            checks += (applicable.len() * lines.len()) as u64;
-            for (i, line) in lines.iter().enumerate() {
-                if line.len() > 3000 {
-                    continue; // minified / generated
-                }
+            for (&i, ids) in hit_lines {
+                let line = lines[i];
                 let trimmed = line.trim_start();
                 let is_comment = f.lang.is_comment(trimmed);
-                for r in &applicable {
+                for r in ids.iter().map(|&ri| &RULES[ri]).filter(|r| r.cat == cat) {
                     if is_comment && !r.secret {
                         continue;
                     }
@@ -254,6 +285,9 @@ pub fn analyze_with(files: &[SourceFile], frameworks: &[String], log: &dyn Fn(&'
         }
     }
 
+    if std::env::var("SCAN_TIMING").is_ok() {
+        eprintln!("timing: line rules + reporting {} ms", t_rules.elapsed().as_millis());
+    }
     // ── Dependencies ──
     modules_run += 1;
     log(
@@ -323,6 +357,7 @@ static PAYMENT_SDK: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(
 static CLIENT_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?:^|/)(?:components|hooks|pages|views|screens|ui)/|\.(?:jsx|tsx|vue|svelte)$").unwrap());
 static SERVER_ONLY_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?:^|/)(?:scripts|tools|supabase/functions|functions|server|backend|api)/|\.(?:cjs|mjs)$").unwrap());
 static TEST_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)(?:^|/)(?:_?tests?|testes?|__tests__|spec|fixtures?|mocks?|e2e|cypress|playwright)/|\.(?:test|spec)\.[a-z]+$|(?:^|/)test[-_][^/]*$|[-_]test\.[a-z]+$").unwrap());
+static EXAMPLE_FILE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)\.(?:example|sample|template|dist)(?:\.|$)|example\.env").unwrap());
 static BUILD_SCRIPT_PATH: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)(?:^|/)(?:scripts|tools|bin|build|\.github)/|(?:^|/)(?:vite|webpack|rollup|next|tailwind|postcss|babel|jest|vitest|playwright|eslint)\.config\.[a-z]+$").unwrap());
 
 /// Context checks that a single-line signature can't express. Returns true to drop the match.
@@ -331,7 +366,7 @@ fn suppressed(r: &Rule, f: &SourceFile, lines: &[&str], i: usize, caps: &regex::
     // The SQL statement (or a few lines of context) this line belongs to.
     let lookback = |n: usize| lines[i.saturating_sub(n)..=i].join("
 ").to_lowercase();
-    if r.cat == Category::CommandInjection && BUILD_SCRIPT_PATH.is_match(&f.rel) && !line.contains("req.") && !line.contains("request.") {
+    if matches!(r.cat, Category::CommandInjection | Category::CodeInjection) && (BUILD_SCRIPT_PATH.is_match(&f.rel) || TEST_PATH.is_match(&f.rel)) && !line.contains("req.") && !line.contains("request.") {
         return true; // build/dev scripts run by the developer, not reachable by users
     }
     match r.id {
@@ -340,15 +375,40 @@ fn suppressed(r: &Rule, f: &SourceFile, lines: &[&str], i: usize, caps: &regex::
             let stmt = stmt.rsplit(';').nth(if line.trim_end().ends_with(';') { 1 } else { 0 }).unwrap_or(&stmt).to_string();
             stmt.contains("for select")
         }
+        "secret-config-value" => {
+            let v = caps.name("v").map(|m| m.as_str().to_lowercase()).unwrap_or_default();
+            TEST_PATH.is_match(&f.rel)
+                || EXAMPLE_FILE.is_match(&f.rel)
+                || f.rel.contains(".github/")
+                || !(f.rel.ends_with(".yml") || f.rel.ends_with(".yaml"))
+                || ["test", "ci", "dummy", "local", "dev"].iter().any(|p| v.starts_with(p))
+        }
         // shadcn/ui chart component injects generated CSS, not user content.
         "xss-react-dangerously" => f.rel.ends_with("components/ui/chart.tsx"),
         // NEXT_PUBLIC_/VITE_ names only leak when used in browser code or defined in .env files.
         "secret-public-env-exposure" => f.lang != Lang::Config && (SERVER_ONLY_PATH.is_match(&f.rel) || line.contains("Deno.env")),
         // Prices only matter where a payment is actually created on the server.
         "payment-amount-from-client" => !PAYMENT_SDK.is_match(&f.content) || f.content.contains("\"use client\"") || CLIENT_PATH.is_match(&f.rel),
+        // Example/template files, comments and test fixtures hold placeholder connection strings.
+        "secret-db-connection-string" | "secret-url-credentials" => {
+            let t = line.trim_start();
+            TEST_PATH.is_match(&f.rel)
+                || EXAMPLE_FILE.is_match(&f.rel)
+                || t.starts_with('#')
+                || t.starts_with("//")
+                || line.contains('<')
+                || line.contains("user:password")
+                || line.contains("username:password")
+                || line.contains("Format")
+                || line.contains("console.")
+                || line.contains("print(")
+        }
         "secret-generic" => {
             let v = caps.name("v").map(|m| m.as_str()).unwrap_or("");
             let k = caps.name("k").map(|m| m.as_str().to_uppercase()).unwrap_or_default();
+            if k.contains("PUBLIC") || k.contains("PUBLISHABLE") || k.contains("DISABLED") {
+                return true; // public by design, or explicitly not in use
+            }
             // `ADMIN_PASSWORD_KEY = "app:adminPassword:v1"` names a storage slot; it is not a secret.
             let names_a_slot = ["STORAGE", "_NAME", "_FIELD", "_PARAM", "_HEADER", "_COOKIE", "_LS_KEY"].iter().any(|s| k.ends_with(s))
                 || (k.ends_with("_KEY") && ["PASSWORD", "TOKEN", "SECRET"].iter().any(|w| k[..k.len() - 4].contains(w)));
@@ -611,10 +671,16 @@ fn infra_checks(files: &[SourceFile], frameworks: &[String], idx: &mut usize) ->
     // Supabase / Postgres: every table must have RLS enabled. Reported at each CREATE TABLE line.
     let sql_files: Vec<&SourceFile> = files.iter().filter(|f| f.lang == Lang::Sql).collect();
     let sql_all: String = sql_files.iter().map(|f| f.content.to_lowercase()).collect::<Vec<_>>().join("\n");
-    let supabase_like = has_fw("Supabase") || sql_files.iter().any(|f| f.rel.contains("supabase")) || sql_all.contains("auth.uid()") || sql_all.contains("row level security");
-    if supabase_like {
+    let _ = has_fw("Supabase");
+    {
         let re_table = regex::Regex::new(r"(?i)create\s+table\s+(?:if\s+not\s+exists\s+)?([a-z0-9_.\x22]+)").unwrap();
         for f in &sql_files {
+            // Only schemas exposed through Supabase/PostgREST need RLS: a plain backend database does not.
+            let lc = f.content.to_lowercase();
+            let exposed = f.rel.to_lowercase().contains("supabase") || lc.contains("auth.uid()") || lc.contains("row level security") || lc.contains("auth.users") || lc.contains("to anon") || lc.contains("to authenticated");
+            if !exposed {
+                continue;
+            }
             for (i, line) in f.content.lines().enumerate() {
                 if line.trim_start().starts_with("--") {
                     continue;
@@ -701,6 +767,26 @@ pub fn detect_frameworks(files: &[SourceFile]) -> Vec<String> {
     }
     fw
 }
+
+/// Per language: a RegexSet of every applicable signature, and the RULES index of each set entry.
+static RULE_SETS: LazyLock<HashMap<Lang, Vec<(regex::RegexSet, Vec<usize>)>>> = LazyLock::new(|| {
+    let langs = [
+        Lang::Js, Lang::Py, Lang::Php, Lang::Java, Lang::Go, Lang::Ruby, Lang::CSharp, Lang::Template, Lang::Sql, Lang::Config, Lang::Docker,
+        Lang::Shell, Lang::Rules, Lang::C, Lang::Rust, Lang::Swift, Lang::Dart, Lang::Solidity,
+    ];
+    langs
+        .into_iter()
+        .map(|l| {
+            let ids: Vec<usize> = RULES.iter().enumerate().filter(|(_, r)| r.applies_to(l)).map(|(i, _)| i).collect();
+            // Small sets keep each lazy DFA's cache from thrashing (one big set is far slower).
+            let sets = ids
+                .chunks(16)
+                .map(|c| (regex::RegexSetBuilder::new(c.iter().map(|&i| RULES[i].re.as_str())).dfa_size_limit(32 << 20).build().expect("rule set"), c.to_vec()))
+                .collect();
+            (l, sets)
+        })
+        .collect()
+});
 
 pub fn index(root: &Path) -> Result<Vec<SourceFile>, String> {
     let mut out = Vec::new();

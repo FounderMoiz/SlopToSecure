@@ -100,6 +100,12 @@ pub fn rules() -> Vec<Rule> {
             .secret(None)
             .d("A username and password are embedded in a URL; they end up in logs, browser history and git.",
                "Move the credentials to environment variables and build the URL at runtime.", "const url = `https://${process.env.API_USER}:${process.env.API_PASS}@api.example.com`;"),
+        rule("secret-config-value", Secrets, Medium, "CWE-798", CFG, "Password / secret written in a config file",
+             r#"(?i)^\s*-?\s*["']?(?P<k>[a-z0-9_]*(?:password|passwd|secret|api_?key|token)[a-z0-9_]*)["']?\s*:\s*["']?(?P<v>[^\s"'$#{<>][^\s"']{5,})["']?\s*$"#)
+            .ex(r"(?i)\$\{|\{\{|secretKeyRef|valueFrom|<[a-z_-]+>|changeme_in_prod|example|placeholder|your[_-]|xxx")
+            .secret(None)
+            .d("A credential is written directly in a config file (docker-compose, Kubernetes, YAML). It ends up in git and in every copy of the repo.",
+               "Reference an environment variable or a secret store instead, and rotate the value.", "POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}"),
         rule("auth-weak-secret-value", AuthJwt, High, "CWE-1391", CODE_CFG, "Default / guessable signing secret",
              r#"(?i)\b(?:NEXTAUTH_SECRET|AUTH_SECRET|JWT_SECRET|SESSION_SECRET|SECRET_KEY|APP_KEY|COOKIE_SECRET|TOKEN_SECRET|BETTER_AUTH_SECRET)["']?\s*[:=]\s*["']?(?:changeme|change_me|change-me|secret|password|test|dev|123456|12345678|default|mysecret|supersecret|your[-_]?secret\w*|replace[-_]?me|x{3,}|abc123|keyboard cat)["']?\s*,?\s*$"#)
             .d("The secret used to sign sessions/JWTs is a well-known default. Attackers try these first and can then forge a session for any user, including admins.",
@@ -112,7 +118,8 @@ pub fn rules() -> Vec<Rule> {
                "Delete the hardcoded account. Store admin users in the database with hashed passwords (or use your auth provider's roles).",
                "const user = await db.user.findUnique({ where: { email } });\nif (!user || !(await bcrypt.compare(password, user.passwordHash))) return res.status(401).end();"),
         rule("supabase-user-metadata-authz", AccessControl, High, "CWE-639", JS_PY, "Authorization based on Supabase user_metadata (user-editable)",
-             r"(?i)\buser_metadata\??\.(?:role|is_?admin|admin|plan|tier|permissions?|subscription|credits)\b")
+             r"(?i)\b(?:user_metadata|unsafeMetadata)\??\.(?:role|is_?admin|admin|plan|tier|permissions?|subscription|credits)\b")
+            .ex(r"console\.|\bprint\(|logger\.|logging\.")
             .d("In Supabase, user_metadata can be changed by the user themselves with supabase.auth.updateUser(). Anyone can make themselves admin or 'pro'.",
                "Store roles/plans in app_metadata (only the service role can change it) or in a profiles table protected by RLS, and check them on the server.",
                "const role = user.app_metadata.role; // set only from the server with the service role"),
@@ -153,6 +160,7 @@ pub fn rules() -> Vec<Rule> {
         rule("crypto-ssl-unverified-py", Crypto, High, "CWE-295", PY, "TLS certificate verification disabled (ssl)", r"ssl\._create_unverified_context|verify_mode\s*=\s*ssl\.CERT_NONE|check_hostname\s*=\s*False")
             .d("Disabling certificate checks allows man-in-the-middle attacks on every request.", "Use the default SSL context.", "ctx = ssl.create_default_context()"),
         rule("deser-python-other", Deserialization, High, "CWE-502", PY, "Unsafe deserialization (marshal / dill / jsonpickle / shelve)", r"\b(?:marshal\.loads?|dill\.loads?|jsonpickle\.decode|shelve\.open|joblib\.load)\s*\(")
+            .ex(r#"\((?:\s*[A-Z][A-Z0-9_]*\s*[,)]|\s*["'][^"']*["'])"#)
             .d("These formats can execute code while loading. Never load data an attacker could control.", "Use JSON for untrusted data.", "data = json.loads(raw)"),
 
         // ───────── PHP / Laravel, Ruby / Rails ─────────
@@ -163,7 +171,7 @@ pub fn rules() -> Vec<Rule> {
         rule("misconfig-laravel-debug", Misconfig, Medium, "CWE-489", CFG, "APP_DEBUG=true in environment file", r"(?i)^\s*APP_DEBUG\s*=\s*true\s*$")
             .auto(r"(?i)APP_DEBUG\s*=\s*true", "APP_DEBUG=false")
             .d("Laravel debug pages expose environment variables, including database passwords, on any error.", "Set APP_DEBUG=false in production.", "APP_DEBUG=false"),
-        rule("mass-assign-rails-permit-all", MassAssignment, High, "CWE-915", RB, "Rails params.permit! allows every attribute", r"\bparams(?:\.require\([^)]*\))?\.permit!")
+        rule("mass-assign-rails-permit-all", MassAssignment, High, "CWE-915", RB, "Rails params.permit! allows every attribute", r"\bparams(?:\[[^\]]+\]|\.require\([^)]*\))?\.permit!")
             .d("permit! lets users set any column, such as admin: true.", "Permit only the attributes the form should change.", "params.require(:user).permit(:name, :email)"),
 
         // ───────── Firebase / Supabase SQL ─────────
@@ -175,7 +183,9 @@ pub fn rules() -> Vec<Rule> {
              r"allow\s+[^:]+:\s*if\s+request\.time\s*<\s*timestamp\.date\s*\(")
             .d("This is Firebase's default 'test mode' rule: until that date anyone on the internet can read, change or delete every document. Apps often ship with it.",
                "Replace it with rules that require auth and ownership for each collection.", "match /users/{uid} { allow read, write: if request.auth != null && request.auth.uid == uid; }"),
-        rule("ac-supabase-grant-anon", AccessControl, High, "CWE-284", SQLF, "Table privileges granted to anon/public", r"(?i)\bgrant\s+(?:all|insert|update|delete)\b[^;]*\bto\s+(?:anon|public)\b")
+        rule("ac-supabase-grant-anon-insert", AccessControl, Low, "CWE-284", SQLF, "Anonymous visitors can insert rows", r"(?i)\bgrant\s+insert\b[^;]*\bto\s+(?:anon|public)\b")
+            .d("Anyone with your public key can insert rows. Fine for intended public forms (leads, feedback) if RLS limits what they can write and you rate-limit; risky otherwise.", "Make sure RLS restricts inserted columns/values and add rate limiting or a captcha.", "create policy \"insert leads\" on leads for insert to anon with check (char_length(email) < 200);"),
+        rule("ac-supabase-grant-anon", AccessControl, High, "CWE-284", SQLF, "Table privileges granted to anon/public", r"(?i)\bgrant\s+(?:all|update|delete)\b[^;]*\bto\s+(?:anon|public)\b")
             .d("Granting write privileges to the anon role lets anyone with your public key modify data (RLS is the only remaining barrier).",
                "Grant only what is needed to authenticated users and rely on RLS policies.", "grant select on public.posts to authenticated;"),
 

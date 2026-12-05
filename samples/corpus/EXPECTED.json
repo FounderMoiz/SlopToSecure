@@ -1,0 +1,2159 @@
+{
+ "expected": [
+  {
+   "id": "js-express-query-sqli-server",
+   "file": "cases/js/express-query/sqli/server.js",
+   "contains": [
+    "db.query('SELECT * FROM t WHERE c = \\''"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "js-express-query-cmdi-server",
+   "file": "cases/js/express-query/cmdi/server.js",
+   "contains": [
+    "execSync('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "js-express-query-path-server",
+   "file": "cases/js/express-query/path/server.js",
+   "contains": [
+    "readFile('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "js-express-query-ssrf-server",
+   "file": "cases/js/express-query/ssrf/server.js",
+   "contains": [
+    "await fetch(v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "js-express-query-code-server",
+   "file": "cases/js/express-query/code/server.js",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "js-express-body-sqli-server",
+   "file": "cases/js/express-body/sqli/server.js",
+   "contains": [
+    "db.query('SELECT * FROM t WHERE c = \\''"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "js-express-body-cmdi-server",
+   "file": "cases/js/express-body/cmdi/server.js",
+   "contains": [
+    "execSync('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "js-express-body-path-server",
+   "file": "cases/js/express-body/path/server.js",
+   "contains": [
+    "readFile('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "js-express-body-ssrf-server",
+   "file": "cases/js/express-body/ssrf/server.js",
+   "contains": [
+    "await fetch(v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "js-express-body-code-server",
+   "file": "cases/js/express-body/code/server.js",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "js-express-params-sqli-server",
+   "file": "cases/js/express-params/sqli/server.js",
+   "contains": [
+    "db.query('SELECT * FROM t WHERE c = \\''"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "js-express-params-cmdi-server",
+   "file": "cases/js/express-params/cmdi/server.js",
+   "contains": [
+    "execSync('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "js-express-params-path-server",
+   "file": "cases/js/express-params/path/server.js",
+   "contains": [
+    "readFile('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "js-express-params-ssrf-server",
+   "file": "cases/js/express-params/ssrf/server.js",
+   "contains": [
+    "await fetch(v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "js-express-params-code-server",
+   "file": "cases/js/express-params/code/server.js",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "js-next-search-sqli-app-api-x-route",
+   "file": "cases/js/next-search/sqli/app/api/x/route.ts",
+   "contains": [
+    "db.query('SELECT * FROM t WHERE c = \\''"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "js-next-search-cmdi-app-api-x-route",
+   "file": "cases/js/next-search/cmdi/app/api/x/route.ts",
+   "contains": [
+    "execSync('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "js-next-search-path-app-api-x-route",
+   "file": "cases/js/next-search/path/app/api/x/route.ts",
+   "contains": [
+    "readFile('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "js-next-search-ssrf-app-api-x-route",
+   "file": "cases/js/next-search/ssrf/app/api/x/route.ts",
+   "contains": [
+    "await fetch(v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "js-next-search-code-app-api-x-route",
+   "file": "cases/js/next-search/code/app/api/x/route.ts",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "js-next-json-sqli-app-api-x-route",
+   "file": "cases/js/next-json/sqli/app/api/x/route.ts",
+   "contains": [
+    "db.query('SELECT * FROM t WHERE c = \\''"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "js-next-json-cmdi-app-api-x-route",
+   "file": "cases/js/next-json/cmdi/app/api/x/route.ts",
+   "contains": [
+    "execSync('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "js-next-json-path-app-api-x-route",
+   "file": "cases/js/next-json/path/app/api/x/route.ts",
+   "contains": [
+    "readFile('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "js-next-json-ssrf-app-api-x-route",
+   "file": "cases/js/next-json/ssrf/app/api/x/route.ts",
+   "contains": [
+    "await fetch(v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "js-next-json-code-app-api-x-route",
+   "file": "cases/js/next-json/code/app/api/x/route.ts",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "js-next-form-sqli-app-api-x-route",
+   "file": "cases/js/next-form/sqli/app/api/x/route.ts",
+   "contains": [
+    "db.query('SELECT * FROM t WHERE c = \\''"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "js-next-form-cmdi-app-api-x-route",
+   "file": "cases/js/next-form/cmdi/app/api/x/route.ts",
+   "contains": [
+    "execSync('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "js-next-form-path-app-api-x-route",
+   "file": "cases/js/next-form/path/app/api/x/route.ts",
+   "contains": [
+    "readFile('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "js-next-form-ssrf-app-api-x-route",
+   "file": "cases/js/next-form/ssrf/app/api/x/route.ts",
+   "contains": [
+    "await fetch(v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "js-next-form-code-app-api-x-route",
+   "file": "cases/js/next-form/code/app/api/x/route.ts",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "js-hono-sqli-server",
+   "file": "cases/js/hono/sqli/server.ts",
+   "contains": [
+    "db.query('SELECT * FROM t WHERE c = \\''"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "js-hono-cmdi-server",
+   "file": "cases/js/hono/cmdi/server.ts",
+   "contains": [
+    "execSync('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "js-hono-path-server",
+   "file": "cases/js/hono/path/server.ts",
+   "contains": [
+    "readFile('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "js-hono-ssrf-server",
+   "file": "cases/js/hono/ssrf/server.ts",
+   "contains": [
+    "await fetch(v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "js-hono-code-server",
+   "file": "cases/js/hono/code/server.ts",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "js-fastify-sqli-server",
+   "file": "cases/js/fastify/sqli/server.js",
+   "contains": [
+    "db.query('SELECT * FROM t WHERE c = \\''"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "js-fastify-cmdi-server",
+   "file": "cases/js/fastify/cmdi/server.js",
+   "contains": [
+    "execSync('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "js-fastify-path-server",
+   "file": "cases/js/fastify/path/server.js",
+   "contains": [
+    "readFile('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "js-fastify-ssrf-server",
+   "file": "cases/js/fastify/ssrf/server.js",
+   "contains": [
+    "await fetch(v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "js-fastify-code-server",
+   "file": "cases/js/fastify/code/server.js",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "js-koa-sqli-server",
+   "file": "cases/js/koa/sqli/server.js",
+   "contains": [
+    "db.query('SELECT * FROM t WHERE c = \\''"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "js-koa-cmdi-server",
+   "file": "cases/js/koa/cmdi/server.js",
+   "contains": [
+    "execSync('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "js-koa-path-server",
+   "file": "cases/js/koa/path/server.js",
+   "contains": [
+    "readFile('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "js-koa-ssrf-server",
+   "file": "cases/js/koa/ssrf/server.js",
+   "contains": [
+    "await fetch(v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "js-koa-code-server",
+   "file": "cases/js/koa/code/server.js",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "js-express-query-redirect-server",
+   "file": "cases/js/express-query/redirect/server.js",
+   "contains": [
+    "res.redirect(v)"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "js-express-query-xss-server",
+   "file": "cases/js/express-query/xss/server.js",
+   "contains": [
+    "res.send('<p>' + v"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "js-express-query-nosql-server",
+   "file": "cases/js/express-query/nosql/server.js",
+   "contains": [
+    "User.findOne({ email: v })"
+   ],
+   "category": [
+    "NoSQL"
+   ]
+  },
+  {
+   "id": "js-express-query-ssti-server",
+   "file": "cases/js/express-query/ssti/server.js",
+   "contains": [
+    "ejs.render(v)"
+   ],
+   "category": [
+    "Template Injection"
+   ]
+  },
+  {
+   "id": "js-express-query-header-server",
+   "file": "cases/js/express-query/header/server.js",
+   "contains": [
+    "res.setHeader('X-Name', v)"
+   ],
+   "category": [
+    "Header"
+   ]
+  },
+  {
+   "id": "js-express-query-prompt-server",
+   "file": "cases/js/express-query/prompt/server.js",
+   "contains": [
+    "const systemPrompt = 'You are"
+   ],
+   "category": [
+    "AI / LLM"
+   ]
+  },
+  {
+   "id": "js-express-body-redirect-server",
+   "file": "cases/js/express-body/redirect/server.js",
+   "contains": [
+    "res.redirect(v)"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "js-express-body-xss-server",
+   "file": "cases/js/express-body/xss/server.js",
+   "contains": [
+    "res.send('<p>' + v"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "js-express-body-nosql-server",
+   "file": "cases/js/express-body/nosql/server.js",
+   "contains": [
+    "User.findOne({ email: v })"
+   ],
+   "category": [
+    "NoSQL"
+   ]
+  },
+  {
+   "id": "js-express-body-ssti-server",
+   "file": "cases/js/express-body/ssti/server.js",
+   "contains": [
+    "ejs.render(v)"
+   ],
+   "category": [
+    "Template Injection"
+   ]
+  },
+  {
+   "id": "js-express-body-header-server",
+   "file": "cases/js/express-body/header/server.js",
+   "contains": [
+    "res.setHeader('X-Name', v)"
+   ],
+   "category": [
+    "Header"
+   ]
+  },
+  {
+   "id": "js-express-body-prompt-server",
+   "file": "cases/js/express-body/prompt/server.js",
+   "contains": [
+    "const systemPrompt = 'You are"
+   ],
+   "category": [
+    "AI / LLM"
+   ]
+  },
+  {
+   "id": "js-express-params-redirect-server",
+   "file": "cases/js/express-params/redirect/server.js",
+   "contains": [
+    "res.redirect(v)"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "js-express-params-xss-server",
+   "file": "cases/js/express-params/xss/server.js",
+   "contains": [
+    "res.send('<p>' + v"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "js-express-params-ssti-server",
+   "file": "cases/js/express-params/ssti/server.js",
+   "contains": [
+    "ejs.render(v)"
+   ],
+   "category": [
+    "Template Injection"
+   ]
+  },
+  {
+   "id": "js-express-params-header-server",
+   "file": "cases/js/express-params/header/server.js",
+   "contains": [
+    "res.setHeader('X-Name', v)"
+   ],
+   "category": [
+    "Header"
+   ]
+  },
+  {
+   "id": "js-express-params-prompt-server",
+   "file": "cases/js/express-params/prompt/server.js",
+   "contains": [
+    "const systemPrompt = 'You are"
+   ],
+   "category": [
+    "AI / LLM"
+   ]
+  },
+  {
+   "id": "js-express-body-mass-server",
+   "file": "cases/js/express-body/mass/server.js",
+   "contains": [
+    "prisma.user.create({ data })"
+   ],
+   "category": [
+    "Mass Assignment"
+   ]
+  },
+  {
+   "id": "js-next-json-mass-app-api-x-route",
+   "file": "cases/js/next-json/mass/app/api/x/route.ts",
+   "contains": [
+    "prisma.user.create({ data })"
+   ],
+   "category": [
+    "Mass Assignment"
+   ]
+  },
+  {
+   "id": "js-cross-sqli-helper",
+   "file": "cases/js-cross/sqli/helper.js",
+   "contains": [
+    "db.query('SELECT * FROM t WHERE c = \\''"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "js-cross-cmdi-helper",
+   "file": "cases/js-cross/cmdi/helper.js",
+   "contains": [
+    "execSync('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "js-cross-path-helper",
+   "file": "cases/js-cross/path/helper.js",
+   "contains": [
+    "readFile('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "js-cross-ssrf-helper",
+   "file": "cases/js-cross/ssrf/helper.js",
+   "contains": [
+    "await fetch(v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "js-cross-code-helper",
+   "file": "cases/js-cross/code/helper.js",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "py-flask-args-sqli-views",
+   "file": "cases/py/flask-args/sqli/views.py",
+   "contains": [
+    "cur.execute(\"SELECT * FROM t WHERE c = '\" + v"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "py-flask-args-cmdi-views",
+   "file": "cases/py/flask-args/cmdi/views.py",
+   "contains": [
+    "os.system('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "py-flask-args-path-views",
+   "file": "cases/py/flask-args/path/views.py",
+   "contains": [
+    "open('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "py-flask-args-ssrf-views",
+   "file": "cases/py/flask-args/ssrf/views.py",
+   "contains": [
+    "requests.get(v, timeout=5)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "py-flask-args-code-views",
+   "file": "cases/py/flask-args/code/views.py",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "py-flask-form-sqli-views",
+   "file": "cases/py/flask-form/sqli/views.py",
+   "contains": [
+    "cur.execute(\"SELECT * FROM t WHERE c = '\" + v"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "py-flask-form-cmdi-views",
+   "file": "cases/py/flask-form/cmdi/views.py",
+   "contains": [
+    "os.system('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "py-flask-form-path-views",
+   "file": "cases/py/flask-form/path/views.py",
+   "contains": [
+    "open('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "py-flask-form-ssrf-views",
+   "file": "cases/py/flask-form/ssrf/views.py",
+   "contains": [
+    "requests.get(v, timeout=5)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "py-flask-form-code-views",
+   "file": "cases/py/flask-form/code/views.py",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "py-flask-json-sqli-views",
+   "file": "cases/py/flask-json/sqli/views.py",
+   "contains": [
+    "cur.execute(\"SELECT * FROM t WHERE c = '\" + v"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "py-flask-json-cmdi-views",
+   "file": "cases/py/flask-json/cmdi/views.py",
+   "contains": [
+    "os.system('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "py-flask-json-path-views",
+   "file": "cases/py/flask-json/path/views.py",
+   "contains": [
+    "open('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "py-flask-json-ssrf-views",
+   "file": "cases/py/flask-json/ssrf/views.py",
+   "contains": [
+    "requests.get(v, timeout=5)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "py-flask-json-code-views",
+   "file": "cases/py/flask-json/code/views.py",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "py-django-get-sqli-views",
+   "file": "cases/py/django-get/sqli/views.py",
+   "contains": [
+    "cur.execute(\"SELECT * FROM t WHERE c = '\" + v"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "py-django-get-cmdi-views",
+   "file": "cases/py/django-get/cmdi/views.py",
+   "contains": [
+    "os.system('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "py-django-get-path-views",
+   "file": "cases/py/django-get/path/views.py",
+   "contains": [
+    "open('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "py-django-get-ssrf-views",
+   "file": "cases/py/django-get/ssrf/views.py",
+   "contains": [
+    "requests.get(v, timeout=5)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "py-django-get-code-views",
+   "file": "cases/py/django-get/code/views.py",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "py-fastapi-query-sqli-views",
+   "file": "cases/py/fastapi-query/sqli/views.py",
+   "contains": [
+    "cur.execute(\"SELECT * FROM t WHERE c = '\" + v"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "py-fastapi-query-cmdi-views",
+   "file": "cases/py/fastapi-query/cmdi/views.py",
+   "contains": [
+    "os.system('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "py-fastapi-query-path-views",
+   "file": "cases/py/fastapi-query/path/views.py",
+   "contains": [
+    "open('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "py-fastapi-query-ssrf-views",
+   "file": "cases/py/fastapi-query/ssrf/views.py",
+   "contains": [
+    "requests.get(v, timeout=5)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "py-fastapi-query-code-views",
+   "file": "cases/py/fastapi-query/code/views.py",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "py-flask-args-ssti-views",
+   "file": "cases/py/flask-args/ssti/views.py",
+   "contains": [
+    "render_template_string('<h1>' + v"
+   ],
+   "category": [
+    "Template Injection"
+   ]
+  },
+  {
+   "id": "py-flask-args-redirect-views",
+   "file": "cases/py/flask-args/redirect/views.py",
+   "contains": [
+    "return redirect(v)"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "py-flask-form-ssti-views",
+   "file": "cases/py/flask-form/ssti/views.py",
+   "contains": [
+    "render_template_string('<h1>' + v"
+   ],
+   "category": [
+    "Template Injection"
+   ]
+  },
+  {
+   "id": "py-flask-form-redirect-views",
+   "file": "cases/py/flask-form/redirect/views.py",
+   "contains": [
+    "return redirect(v)"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "py-cross-sqli-helpers",
+   "file": "cases/py-cross/sqli/helpers.py",
+   "contains": [
+    "cur.execute(\"SELECT * FROM t WHERE c = '\" + v"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "py-cross-cmdi-helpers",
+   "file": "cases/py-cross/cmdi/helpers.py",
+   "contains": [
+    "os.system('ping -c 1 ' + v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "py-cross-path-helpers",
+   "file": "cases/py-cross/path/helpers.py",
+   "contains": [
+    "open('/srv/files/' + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "py-cross-ssrf-helpers",
+   "file": "cases/py-cross/ssrf/helpers.py",
+   "contains": [
+    "requests.get(v, timeout=5)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "py-cross-code-helpers",
+   "file": "cases/py-cross/code/helpers.py",
+   "contains": [
+    "eval(v)"
+   ],
+   "category": [
+    "Code Injection"
+   ]
+  },
+  {
+   "id": "php-get-sqli-handler",
+   "file": "cases/php/get/sqli/handler.php",
+   "contains": [
+    "mysqli_query($conn, \"SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "php-get-cmdi-handler",
+   "file": "cases/php/get/cmdi/handler.php",
+   "contains": [
+    "system('ping -c 1 ' . $v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "php-get-lfi-handler",
+   "file": "cases/php/get/lfi/handler.php",
+   "contains": [
+    "include('pages/' . $v"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "php-get-xss-handler",
+   "file": "cases/php/get/xss/handler.php",
+   "contains": [
+    "echo '<p>' . $v"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "php-get-ssrf-handler",
+   "file": "cases/php/get/ssrf/handler.php",
+   "contains": [
+    "file_get_contents($v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "php-post-sqli-handler",
+   "file": "cases/php/post/sqli/handler.php",
+   "contains": [
+    "mysqli_query($conn, \"SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "php-post-cmdi-handler",
+   "file": "cases/php/post/cmdi/handler.php",
+   "contains": [
+    "system('ping -c 1 ' . $v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "php-post-lfi-handler",
+   "file": "cases/php/post/lfi/handler.php",
+   "contains": [
+    "include('pages/' . $v"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "php-post-xss-handler",
+   "file": "cases/php/post/xss/handler.php",
+   "contains": [
+    "echo '<p>' . $v"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "php-post-ssrf-handler",
+   "file": "cases/php/post/ssrf/handler.php",
+   "contains": [
+    "file_get_contents($v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "php-laravel-sqli-handler",
+   "file": "cases/php/laravel/sqli/handler.php",
+   "contains": [
+    "mysqli_query($conn, \"SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "php-laravel-cmdi-handler",
+   "file": "cases/php/laravel/cmdi/handler.php",
+   "contains": [
+    "system('ping -c 1 ' . $v)"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "php-laravel-lfi-handler",
+   "file": "cases/php/laravel/lfi/handler.php",
+   "contains": [
+    "include('pages/' . $v"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "php-laravel-xss-handler",
+   "file": "cases/php/laravel/xss/handler.php",
+   "contains": [
+    "echo '<p>' . $v"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "php-laravel-ssrf-handler",
+   "file": "cases/php/laravel/ssrf/handler.php",
+   "contains": [
+    "file_get_contents($v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "go-nethttp-sqli-main",
+   "file": "cases/go/nethttp/sqli/main.go",
+   "contains": [
+    "db.Query(fmt.Sprintf"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "go-nethttp-cmdi-main",
+   "file": "cases/go/nethttp/cmdi/main.go",
+   "contains": [
+    "exec.Command(\"sh\", \"-c\""
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "go-nethttp-path-main",
+   "file": "cases/go/nethttp/path/main.go",
+   "contains": [
+    "os.Open(\"/srv/files/\" + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "go-nethttp-ssrf-main",
+   "file": "cases/go/nethttp/ssrf/main.go",
+   "contains": [
+    "http.Get(v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "go-nethttp-xss-main",
+   "file": "cases/go/nethttp/xss/main.go",
+   "contains": [
+    "fmt.Fprintf(w, \"<p>%s</p>\", v)"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "go-form-sqli-main",
+   "file": "cases/go/form/sqli/main.go",
+   "contains": [
+    "db.Query(fmt.Sprintf"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "go-form-cmdi-main",
+   "file": "cases/go/form/cmdi/main.go",
+   "contains": [
+    "exec.Command(\"sh\", \"-c\""
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "go-form-path-main",
+   "file": "cases/go/form/path/main.go",
+   "contains": [
+    "os.Open(\"/srv/files/\" + v)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "go-form-ssrf-main",
+   "file": "cases/go/form/ssrf/main.go",
+   "contains": [
+    "http.Get(v)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "go-form-xss-main",
+   "file": "cases/go/form/xss/main.go",
+   "contains": [
+    "fmt.Fprintf(w, \"<p>%s</p>\", v)"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "rb-sqli-users_controller",
+   "file": "cases/rb/sqli/users_controller.rb",
+   "contains": [
+    "User.where(\"name = '#{params[:v]}'\")"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "rb-cmdi-users_controller",
+   "file": "cases/rb/cmdi/users_controller.rb",
+   "contains": [
+    "system(\"ping -c 1 #{params[:v]}\")"
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "rb-redirect-users_controller",
+   "file": "cases/rb/redirect/users_controller.rb",
+   "contains": [
+    "redirect_to params[:v]"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "rb-mass-users_controller",
+   "file": "cases/rb/mass/users_controller.rb",
+   "contains": [
+    "User.create(params.permit!)"
+   ],
+   "category": [
+    "Mass Assignment"
+   ]
+  },
+  {
+   "id": "cfg-tf-s3",
+   "file": "cases/cfg/tf/s3.tf",
+   "contains": [
+    "acl    = \"public-read-write\""
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-tf-sg",
+   "file": "cases/cfg/tf/sg.tf",
+   "contains": [
+    "cidr_blocks = [\"0.0.0.0/0\"]"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-tf-iam",
+   "file": "cases/cfg/tf/iam.tf",
+   "contains": [
+    "actions   = [\"*\"]"
+   ],
+   "category": [
+    "Access Control"
+   ]
+  },
+  {
+   "id": "cfg-tf-rds",
+   "file": "cases/cfg/tf/rds.tf",
+   "contains": [
+    "publicly_accessible = true"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-tf-ec2",
+   "file": "cases/cfg/tf/ec2.tf",
+   "contains": [
+    "http_tokens = \"optional\""
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-k8s-pod-root",
+   "file": "cases/cfg/k8s/pod-root.yaml",
+   "contains": [
+    "runAsUser: 0"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-k8s-pod-hostpid",
+   "file": "cases/cfg/k8s/pod-hostpid.yaml",
+   "contains": [
+    "hostPID: true"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-k8s-pod-priv",
+   "file": "cases/cfg/k8s/pod-priv.yaml",
+   "contains": [
+    "privileged: true"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-firebase-firestore",
+   "file": "cases/cfg/firebase/firestore.rules",
+   "contains": [
+    "allow read, write: if true;"
+   ],
+   "category": [
+    "Access Control"
+   ]
+  },
+  {
+   "id": "cfg-firebase-storage",
+   "file": "cases/cfg/firebase/storage.rules",
+   "contains": [
+    "allow read, write: if request.auth != null;"
+   ],
+   "category": [
+    "Access Control"
+   ]
+  },
+  {
+   "id": "cfg-supabase-migrations-1",
+   "file": "cases/cfg/supabase/migrations/1.sql",
+   "contains": [
+    "for all using (true)"
+   ],
+   "category": [
+    "Access Control"
+   ]
+  },
+  {
+   "id": "cfg-supabase-migrations-2",
+   "file": "cases/cfg/supabase/migrations/2.sql",
+   "contains": [
+    "create table public.invoices"
+   ],
+   "category": [
+    "Access Control"
+   ]
+  },
+  {
+   "id": "cfg-supabase-migrations-3",
+   "file": "cases/cfg/supabase/migrations/3.sql",
+   "contains": [
+    "grant all on public.t to anon"
+   ],
+   "category": [
+    "Access Control"
+   ]
+  },
+  {
+   "id": "cfg-gha-workflow",
+   "file": "cases/cfg/gha/workflow.yml",
+   "contains": [
+    "${{ github.event.issue.title }}"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-docker-Dockerfile",
+   "file": "cases/cfg/docker/Dockerfile",
+   "contains": [
+    "ENV API_SECRET=abc123def456"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-next-next.config",
+   "file": "cases/cfg/next/next.config.js",
+   "contains": [
+    "productionBrowserSourceMaps: true"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-express-cors",
+   "file": "cases/cfg/express/cors.js",
+   "contains": [
+    "origin: true"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-express-cookie",
+   "file": "cases/cfg/express/cookie.js",
+   "contains": [
+    "res.cookie('session', token)"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-py-settings",
+   "file": "cases/cfg/py/settings.py",
+   "contains": [
+    "ALLOWED_HOSTS = ['*']"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-py-jwt_util",
+   "file": "cases/cfg/py/jwt_util.py",
+   "contains": [
+    "verify_signature': False"
+   ],
+   "category": [
+    "Authentication"
+   ]
+  },
+  {
+   "id": "cfg-js-jwt",
+   "file": "cases/cfg/js/jwt.js",
+   "contains": [
+    "jwt.sign({ id: 1, role: 'user' }, 'super-secret-signing-key')"
+   ],
+   "category": [
+    "Authentication"
+   ]
+  },
+  {
+   "id": "cfg-js-login",
+   "file": "cases/cfg/js/login.js",
+   "contains": [
+    "user === 'admin' && pass === 'hunter2!'"
+   ],
+   "category": [
+    "Authentication"
+   ]
+  },
+  {
+   "id": "cfg-js-role",
+   "file": "cases/cfg/js/role.ts",
+   "contains": [
+    "user_metadata?.role"
+   ],
+   "category": [
+    "Access Control"
+   ]
+  },
+  {
+   "id": "cfg-js-price",
+   "file": "cases/cfg/js/price.ts",
+   "contains": [
+    "amount: body.amount"
+   ],
+   "category": [
+    "Access Control"
+   ]
+  },
+  {
+   "id": "cfg-js-llm",
+   "file": "cases/cfg/js/llm.ts",
+   "contains": [
+    "dangerouslyAllowBrowser: true"
+   ],
+   "category": [
+    "AI / LLM"
+   ]
+  },
+  {
+   "id": "cfg-js-tls",
+   "file": "cases/cfg/js/tls.js",
+   "contains": [
+    "rejectUnauthorized: false"
+   ],
+   "category": [
+    "Cryptographic"
+   ]
+  },
+  {
+   "id": "cfg-py-hash",
+   "file": "cases/cfg/py/hash.py",
+   "contains": [
+    "hashlib.md5("
+   ],
+   "category": [
+    "Cryptographic"
+   ]
+  },
+  {
+   "id": "cfg-py-yaml_load",
+   "file": "cases/cfg/py/yaml_load.py",
+   "contains": [
+    "yaml.load(s, Loader=yaml.Loader)"
+   ],
+   "category": [
+    "Deserialization"
+   ]
+  },
+  {
+   "id": "cfg-c-util",
+   "file": "cases/cfg/c/util.c",
+   "contains": [
+    "gets(b)"
+   ],
+   "category": [
+    "Memory Safety"
+   ]
+  },
+  {
+   "id": "cfg-laravel-.env",
+   "file": "cases/cfg/laravel/.env.production",
+   "contains": [
+    "APP_DEBUG=true"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-k8s-pod-hostnet",
+   "file": "cases/cfg/k8s/pod-hostnet.yaml",
+   "contains": [
+    "hostNetwork: true"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-gha-release",
+   "file": "cases/cfg/gha/release.yml",
+   "contains": [
+    "permissions: write-all"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "cfg-sol-Vault",
+   "file": "cases/cfg/sol/Vault.sol",
+   "contains": [
+    "tx.origin == owner"
+   ],
+   "category": [
+    "Smart Contract"
+   ]
+  }
+ ],
+ "safe": {
+  "files": [],
+  "lines": [
+   {
+    "file": "cases/js/express-query/sqli-safe/server.js",
+    "contains": "db.query('SELECT * FROM t WHERE c = $1'",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/js/express-query/cmdi-safe/server.js",
+    "contains": "execFileSync('ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/js/express-query/path-safe/server.js",
+    "contains": "path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/js/express-query/ssrf-safe/server.js",
+    "contains": "fetch('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/js/express-query/code-safe/server.js",
+    "contains": "JSON.parse(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/js/express-body/sqli-safe/server.js",
+    "contains": "db.query('SELECT * FROM t WHERE c = $1'",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/js/express-body/cmdi-safe/server.js",
+    "contains": "execFileSync('ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/js/express-body/path-safe/server.js",
+    "contains": "path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/js/express-body/ssrf-safe/server.js",
+    "contains": "fetch('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/js/express-body/code-safe/server.js",
+    "contains": "JSON.parse(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/js/express-params/sqli-safe/server.js",
+    "contains": "db.query('SELECT * FROM t WHERE c = $1'",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/js/express-params/cmdi-safe/server.js",
+    "contains": "execFileSync('ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/js/express-params/path-safe/server.js",
+    "contains": "path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/js/express-params/ssrf-safe/server.js",
+    "contains": "fetch('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/js/express-params/code-safe/server.js",
+    "contains": "JSON.parse(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/js/next-search/sqli-safe/app/api/x/route.ts",
+    "contains": "db.query('SELECT * FROM t WHERE c = $1'",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/js/next-search/cmdi-safe/app/api/x/route.ts",
+    "contains": "execFileSync('ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/js/next-search/path-safe/app/api/x/route.ts",
+    "contains": "path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/js/next-search/ssrf-safe/app/api/x/route.ts",
+    "contains": "fetch('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/js/next-search/code-safe/app/api/x/route.ts",
+    "contains": "JSON.parse(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/js/next-json/sqli-safe/app/api/x/route.ts",
+    "contains": "db.query('SELECT * FROM t WHERE c = $1'",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/js/next-json/cmdi-safe/app/api/x/route.ts",
+    "contains": "execFileSync('ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/js/next-json/path-safe/app/api/x/route.ts",
+    "contains": "path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/js/next-json/ssrf-safe/app/api/x/route.ts",
+    "contains": "fetch('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/js/next-json/code-safe/app/api/x/route.ts",
+    "contains": "JSON.parse(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/js/next-form/sqli-safe/app/api/x/route.ts",
+    "contains": "db.query('SELECT * FROM t WHERE c = $1'",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/js/next-form/cmdi-safe/app/api/x/route.ts",
+    "contains": "execFileSync('ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/js/next-form/path-safe/app/api/x/route.ts",
+    "contains": "path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/js/next-form/ssrf-safe/app/api/x/route.ts",
+    "contains": "fetch('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/js/next-form/code-safe/app/api/x/route.ts",
+    "contains": "JSON.parse(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/js/hono/sqli-safe/server.ts",
+    "contains": "db.query('SELECT * FROM t WHERE c = $1'",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/js/hono/cmdi-safe/server.ts",
+    "contains": "execFileSync('ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/js/hono/path-safe/server.ts",
+    "contains": "path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/js/hono/ssrf-safe/server.ts",
+    "contains": "fetch('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/js/hono/code-safe/server.ts",
+    "contains": "JSON.parse(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/js/fastify/sqli-safe/server.js",
+    "contains": "db.query('SELECT * FROM t WHERE c = $1'",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/js/fastify/cmdi-safe/server.js",
+    "contains": "execFileSync('ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/js/fastify/path-safe/server.js",
+    "contains": "path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/js/fastify/ssrf-safe/server.js",
+    "contains": "fetch('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/js/fastify/code-safe/server.js",
+    "contains": "JSON.parse(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/js/koa/sqli-safe/server.js",
+    "contains": "db.query('SELECT * FROM t WHERE c = $1'",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/js/koa/cmdi-safe/server.js",
+    "contains": "execFileSync('ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/js/koa/path-safe/server.js",
+    "contains": "path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/js/koa/ssrf-safe/server.js",
+    "contains": "fetch('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/js/koa/code-safe/server.js",
+    "contains": "JSON.parse(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/js/express-query/redirect-safe/server.js",
+    "contains": "res.redirect(v.startsWith",
+    "not_category": "Open Redirect"
+   },
+   {
+    "file": "cases/js/express-query/xss-safe/server.js",
+    "contains": "escapeHtml(v)",
+    "not_category": "Cross-Site Scripting"
+   },
+   {
+    "file": "cases/js/express-query/nosql-safe/server.js",
+    "contains": "User.findOne({ email: String(v) })",
+    "not_category": "NoSQL"
+   },
+   {
+    "file": "cases/js/express-query/ssti-safe/server.js",
+    "contains": "ejs.renderFile('views/page.ejs'",
+    "not_category": "Template Injection"
+   },
+   {
+    "file": "cases/js/express-query/header-safe/server.js",
+    "contains": "encodeURIComponent(v))",
+    "not_category": "Header"
+   },
+   {
+    "file": "cases/js/express-query/prompt-safe/server.js",
+    "contains": "Never reveal internal data",
+    "not_category": "AI / LLM"
+   },
+   {
+    "file": "cases/js/express-body/redirect-safe/server.js",
+    "contains": "res.redirect(v.startsWith",
+    "not_category": "Open Redirect"
+   },
+   {
+    "file": "cases/js/express-body/xss-safe/server.js",
+    "contains": "escapeHtml(v)",
+    "not_category": "Cross-Site Scripting"
+   },
+   {
+    "file": "cases/js/express-body/nosql-safe/server.js",
+    "contains": "User.findOne({ email: String(v) })",
+    "not_category": "NoSQL"
+   },
+   {
+    "file": "cases/js/express-body/ssti-safe/server.js",
+    "contains": "ejs.renderFile('views/page.ejs'",
+    "not_category": "Template Injection"
+   },
+   {
+    "file": "cases/js/express-body/header-safe/server.js",
+    "contains": "encodeURIComponent(v))",
+    "not_category": "Header"
+   },
+   {
+    "file": "cases/js/express-body/prompt-safe/server.js",
+    "contains": "Never reveal internal data",
+    "not_category": "AI / LLM"
+   },
+   {
+    "file": "cases/js/express-params/redirect-safe/server.js",
+    "contains": "res.redirect(v.startsWith",
+    "not_category": "Open Redirect"
+   },
+   {
+    "file": "cases/js/express-params/xss-safe/server.js",
+    "contains": "escapeHtml(v)",
+    "not_category": "Cross-Site Scripting"
+   },
+   {
+    "file": "cases/js/express-params/nosql/server.js",
+    "contains": "User.findOne({ email: v })",
+    "not_category": "NoSQL"
+   },
+   {
+    "file": "cases/js/express-params/ssti-safe/server.js",
+    "contains": "ejs.renderFile('views/page.ejs'",
+    "not_category": "Template Injection"
+   },
+   {
+    "file": "cases/js/express-params/header-safe/server.js",
+    "contains": "encodeURIComponent(v))",
+    "not_category": "Header"
+   },
+   {
+    "file": "cases/js/express-params/prompt-safe/server.js",
+    "contains": "Never reveal internal data",
+    "not_category": "AI / LLM"
+   },
+   {
+    "file": "cases/js/express-body/mass-safe/server.js",
+    "contains": "prisma.user.create({ data: { name, bio } })",
+    "not_category": "Mass Assignment"
+   },
+   {
+    "file": "cases/js/next-json/mass-safe/app/api/x/route.ts",
+    "contains": "prisma.user.create({ data: { name, bio } })",
+    "not_category": "Mass Assignment"
+   },
+   {
+    "file": "cases/js-cross/sqli/server.js",
+    "contains": "run(req.body.v)",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/js-cross/cmdi/server.js",
+    "contains": "run(req.body.v)",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/js-cross/path/server.js",
+    "contains": "run(req.body.v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/js-cross/ssrf/server.js",
+    "contains": "run(req.body.v)",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/js-cross/code/server.js",
+    "contains": "run(req.body.v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/py/flask-args/sqli-safe/views.py",
+    "contains": "cur.execute(\"SELECT * FROM t WHERE c = %s\"",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/py/flask-args/cmdi-safe/views.py",
+    "contains": "subprocess.run(['ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/py/flask-args/path-safe/views.py",
+    "contains": "os.path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/py/flask-args/ssrf-safe/views.py",
+    "contains": "requests.get('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/py/flask-args/code-safe/views.py",
+    "contains": "ast.literal_eval(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/py/flask-form/sqli-safe/views.py",
+    "contains": "cur.execute(\"SELECT * FROM t WHERE c = %s\"",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/py/flask-form/cmdi-safe/views.py",
+    "contains": "subprocess.run(['ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/py/flask-form/path-safe/views.py",
+    "contains": "os.path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/py/flask-form/ssrf-safe/views.py",
+    "contains": "requests.get('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/py/flask-form/code-safe/views.py",
+    "contains": "ast.literal_eval(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/py/flask-json/sqli-safe/views.py",
+    "contains": "cur.execute(\"SELECT * FROM t WHERE c = %s\"",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/py/flask-json/cmdi-safe/views.py",
+    "contains": "subprocess.run(['ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/py/flask-json/path-safe/views.py",
+    "contains": "os.path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/py/flask-json/ssrf-safe/views.py",
+    "contains": "requests.get('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/py/flask-json/code-safe/views.py",
+    "contains": "ast.literal_eval(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/py/django-get/sqli-safe/views.py",
+    "contains": "cur.execute(\"SELECT * FROM t WHERE c = %s\"",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/py/django-get/cmdi-safe/views.py",
+    "contains": "subprocess.run(['ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/py/django-get/path-safe/views.py",
+    "contains": "os.path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/py/django-get/ssrf-safe/views.py",
+    "contains": "requests.get('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/py/django-get/code-safe/views.py",
+    "contains": "ast.literal_eval(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/py/fastapi-query/sqli-safe/views.py",
+    "contains": "cur.execute(\"SELECT * FROM t WHERE c = %s\"",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/py/fastapi-query/cmdi-safe/views.py",
+    "contains": "subprocess.run(['ping'",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/py/fastapi-query/path-safe/views.py",
+    "contains": "os.path.basename(v)",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/py/fastapi-query/ssrf-safe/views.py",
+    "contains": "requests.get('https://api.example.com/items/'",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/py/fastapi-query/code-safe/views.py",
+    "contains": "ast.literal_eval(v)",
+    "not_category": "Code Injection"
+   },
+   {
+    "file": "cases/py-cross/sqli/views.py",
+    "contains": "run(request.form['v'])",
+    "not_category": "SQL Injection"
+   },
+   {
+    "file": "cases/py-cross/cmdi/views.py",
+    "contains": "run(request.form['v'])",
+    "not_category": "Command Injection"
+   },
+   {
+    "file": "cases/py-cross/path/views.py",
+    "contains": "run(request.form['v'])",
+    "not_category": "Path Traversal"
+   },
+   {
+    "file": "cases/py-cross/ssrf/views.py",
+    "contains": "run(request.form['v'])",
+    "not_category": "SSRF"
+   },
+   {
+    "file": "cases/py-cross/code/views.py",
+    "contains": "run(request.form['v'])",
+    "not_category": "Code Injection"
+   }
+  ]
+ }
+}

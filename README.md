@@ -16,25 +16,30 @@ live site you own:
 
 ### Benchmarks and real-world evaluation
 
-Three AI-style apps with an `EXPECTED.json` answer key and safe code that must not be flagged:
-`samples/benchmark-ai-app` (65 bugs), `samples/holdout-ai-app` (28) and `samples/holdout2-ai-app`
-(11, mostly cross-file). `cd backend && cargo test --release benchmark -- --nocapture` prints the results.
+302 planted bugs with an answer key (`EXPECTED.json`) plus 100+ safe cases that must not be flagged.
+`cd backend && cargo test --release benchmark -- --nocapture` prints every result.
 
-| Engine | Benchmark | Holdout 1 | Holdout 2 (cross-file) |
-|---|---|---|---|
-| v0.2 line patterns | 27/56 (48%) | – | – |
-| v0.3 + data-flow, rules, OSV | 56/56 | 23/28 on first run (82%) | – |
-| v0.4 + cross-file data-flow | 65/65 | 28/28 | 7/11 on first run (64%), 11/11 now |
+| Set | Bugs | What it is | First run (before tuning for it) | Now |
+|---|---|---|---|---|
+| `benchmark-ai-app` | 65 | Next.js, Supabase, Express, FastAPI, Terraform, k8s | 27/56 (48%, engine v0.2) | 65/65 |
+| `holdout-ai-app` | 28 | Hono, Flask, Laravel, Go, SvelteKit, Supabase Edge, Firebase | 23/28 (82%) | 28/28 |
+| `holdout2-ai-app` | 11 | Mostly cross-file (tRPC, Remix, Django, Express services) | 7/11 (64%) | 11/11 |
+| `holdout3-ai-app` | 33 | NestJS, Workers, Next RSC/actions, FastAPI, Flask, Rails, compose, Clerk | 21/33 (64%) | 33/33 |
+| `corpus` (synthetic) | 165 | Every framework source x sink, plus safe twins (`samples/corpus/generate.py`) | - | 165/165 |
 
-All with 0 false positives on the answer keys. "First run" = measured before any rule was tuned
-for that app; later numbers are after fixing the generic gaps it revealed.
+All sets currently have 0 false positives. **The honest number is the first run**: on code it had never
+seen, the engine found 64-82% of planted bugs; each holdout's misses were then fixed as generic
+improvements. A new holdout is needed to measure the current engine on unseen code.
 
-**Real-world check:** 25 public Lovable-built repos from GitHub (scanned, never executed).
-Fixing what that review found cut findings from 866 to 387. In a random sample of 40 high/critical
-findings, 2 were false positives and 2 were uncertain (5-10%). Confirmed real bugs include hardcoded
-admin logins, a Supabase service_role key and a MongoDB Atlas password in code, admin API routes
-with no auth, and RLS policies that let anyone update or delete rows. 25 repos and one 40-finding
-sample are small, so treat these numbers as early evidence.
+**Real-world check:** 50 public AI-built repos from GitHub (Lovable, Bolt and Supabase/Next.js apps),
+scanned but never executed. A stratified random sample of 100 high/critical findings had ~22% false
+positives; after fixing those classes, a fresh sample of 36 had ~14%. Every new sample still turns up
+new false-positive patterns, so expect roughly 1 in 7 high/critical findings to need a second look.
+Confirmed real bugs include hardcoded admin logins, Supabase service_role keys and Firebase private
+keys in committed .env files, Gemini keys in browser code, admin APIs without auth, authorization
+based on user-editable `user_metadata`, and RLS policies that let anyone update or delete rows.
+
+Performance: 50 repos (about 2.8M lines) scan in ~80 s; a typical app under 100k lines takes 1-4 s.
 
 ## Free and open source
 

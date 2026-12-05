@@ -1,0 +1,365 @@
+{
+ "expected": [
+  {
+   "id": "nest-sqli-cross-class",
+   "file": "nest/src/users/users.service.ts",
+   "contains": [
+    "this.ds.query(`SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ],
+   "note": "class method via injected service"
+  },
+  {
+   "id": "nest-upload-path",
+   "file": "nest/src/users/users.controller.ts",
+   "contains": [
+    "writeFile(join(\"uploads\", file.originalname)"
+   ],
+   "category": [
+    "Path Traversal"
+   ],
+   "note": "multer originalname"
+  },
+  {
+   "id": "nest-cmdi",
+   "file": "nest/src/users/users.controller.ts",
+   "contains": [
+    "exec(`convert data.csv data.${format}`)"
+   ],
+   "category": [
+    "Command Injection"
+   ],
+   "note": "@Query param"
+  },
+  {
+   "id": "workers-ssrf",
+   "file": "workers/src/index.ts",
+   "contains": [
+    "return fetch(target!)"
+   ],
+   "category": [
+    "SSRF"
+   ]
+  },
+  {
+   "id": "workers-sqli-d1",
+   "file": "workers/src/index.ts",
+   "contains": [
+    "env.DB.prepare(`SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "workers-hardcoded-key",
+   "file": "workers/src/index.ts",
+   "contains": [
+    "const STRIPE_SECRET = "
+   ],
+   "category": [
+    "Secrets"
+   ]
+  },
+  {
+   "id": "edge-delete-any-user",
+   "file": "supabase/functions/delete-account/index.ts",
+   "contains": [
+    "admin.auth.admin.deleteUser(userId)"
+   ],
+   "category": [
+    "Access Control",
+    "Authentication"
+   ],
+   "note": "reads Authorization header but never checks the user"
+  },
+  {
+   "id": "action-idor-no-ownership",
+   "file": "next/app/dashboard/settings/actions.ts",
+   "contains": [
+    "db.update(projects).set({ name })"
+   ],
+   "category": [
+    "Access Control"
+   ],
+   "note": "auth present, ownership missing"
+  },
+  {
+   "id": "rsc-ssrf-searchparams",
+   "file": "next/app/preview/page.tsx",
+   "contains": [
+    "await fetch(searchParams.url"
+   ],
+   "category": [
+    "SSRF"
+   ],
+   "note": "server component"
+  },
+  {
+   "id": "fastapi-path-fstring",
+   "file": "fastapi/app/routers/files.py",
+   "contains": [
+    "FileResponse(f\"/data/{user.id}/{name}\")"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "fastapi-sqli-text",
+   "file": "fastapi/app/routers/files.py",
+   "contains": [
+    "db.execute(text(f\"SELECT"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "fastapi-webhook-unsigned",
+   "file": "fastapi/app/routers/files.py",
+   "contains": [
+    "payload = await request.json()",
+    "async def billing_webhook"
+   ],
+   "category": [
+    "Authentication",
+    "Access Control"
+   ]
+  },
+  {
+   "id": "pyjwt-no-verify",
+   "file": "fastapi/app/routers/files.py",
+   "contains": [
+    "jwt.decode(token, options={\"verify_signature\": False})"
+   ],
+   "category": [
+    "Authentication"
+   ]
+  },
+  {
+   "id": "flask-admin-no-auth",
+   "file": "flask/app/blueprints/admin.py",
+   "contains": [
+    "def delete_user(uid)",
+    "User.query.filter_by(id=uid).delete()"
+   ],
+   "category": [
+    "Access Control",
+    "Authentication"
+   ],
+   "note": "no login_required"
+  },
+  {
+   "id": "flask-ssti",
+   "file": "flask/app/blueprints/admin.py",
+   "contains": [
+    "render_template_string(request.form[\"tpl\"])"
+   ],
+   "category": [
+    "Template Injection"
+   ]
+  },
+  {
+   "id": "flask-cmdi-filename",
+   "file": "flask/app/blueprints/admin.py",
+   "contains": [
+    "os.system(\"unzip -o /tmp/\""
+   ],
+   "category": [
+    "Command Injection"
+   ]
+  },
+  {
+   "id": "flask-path-save",
+   "file": "flask/app/blueprints/admin.py",
+   "contains": [
+    "f.save(\"/tmp/\" + f.filename)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "express-sqli-asynchandler",
+   "file": "express/src/app.js",
+   "contains": [
+    "db.query(\"SELECT * FROM users WHERE id = \" + req.params.id)"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "express-session-secret",
+   "file": "express/src/app.js",
+   "contains": [
+    "secret: \"keyboard cat\""
+   ],
+   "category": [
+    "Secrets",
+    "Authentication"
+   ]
+  },
+  {
+   "id": "express-proto-pollution",
+   "file": "express/src/app.js",
+   "contains": [
+    "merge(config, req.body)"
+   ],
+   "category": [
+    "Mass Assignment"
+   ]
+  },
+  {
+   "id": "express-redirect-referer",
+   "file": "express/src/app.js",
+   "contains": [
+    "res.redirect(req.get(\"Referer\")"
+   ],
+   "category": [
+    "Open Redirect"
+   ],
+   "note": "header source"
+  },
+  {
+   "id": "express-download-path",
+   "file": "express/src/app.js",
+   "contains": [
+    "res.download(req.query.path)"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "go-xss-fprintf",
+   "file": "goapp/main.go",
+   "contains": [
+    "fmt.Fprintf(w, \"<h1>Hello %s</h1>\", name)"
+   ],
+   "category": [
+    "Cross-Site Scripting"
+   ]
+  },
+  {
+   "id": "go-path-servefile",
+   "file": "goapp/main.go",
+   "contains": [
+    "http.ServeFile(w, r, p)",
+    "filepath.Join(\"files\", r.URL.Query().Get(\"f\"))"
+   ],
+   "category": [
+    "Path Traversal"
+   ]
+  },
+  {
+   "id": "laravel-mass-assign",
+   "file": "laravel/app/Http/Controllers/OrderController.php",
+   "contains": [
+    "->update($request->all())"
+   ],
+   "category": [
+    "Mass Assignment"
+   ]
+  },
+  {
+   "id": "laravel-open-redirect",
+   "file": "laravel/app/Http/Controllers/OrderController.php",
+   "contains": [
+    "return redirect($request->query('next'))"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "rails-sqli",
+   "file": "rails/app/controllers/posts_controller.rb",
+   "contains": [
+    "Post.where(\"title LIKE"
+   ],
+   "category": [
+    "SQL Injection"
+   ]
+  },
+  {
+   "id": "rails-permit-all",
+   "file": "rails/app/controllers/posts_controller.rb",
+   "contains": [
+    "params[:post].permit!"
+   ],
+   "category": [
+    "Mass Assignment"
+   ]
+  },
+  {
+   "id": "rails-open-redirect",
+   "file": "rails/app/controllers/posts_controller.rb",
+   "contains": [
+    "redirect_to params[:return_to]"
+   ],
+   "category": [
+    "Open Redirect"
+   ]
+  },
+  {
+   "id": "compose-db-password",
+   "file": "docker-compose.yml",
+   "contains": [
+    "POSTGRES_PASSWORD: postgres123"
+   ],
+   "category": [
+    "Secrets",
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "compose-jwt-secret",
+   "file": "docker-compose.yml",
+   "contains": [
+    "JWT_SECRET: \"my-jwt-secret-2024\""
+   ],
+   "category": [
+    "Secrets",
+    "Authentication"
+   ]
+  },
+  {
+   "id": "gha-prt-checkout",
+   "file": ".github/workflows/preview.yml",
+   "contains": [
+    "on: pull_request_target",
+    "ref: ${{ github.event.pull_request.head.sha }}"
+   ],
+   "category": [
+    "Misconfiguration"
+   ]
+  },
+  {
+   "id": "clerk-unsafe-metadata-authz",
+   "file": "react/src/AdminGate.tsx",
+   "contains": [
+    "user?.unsafeMetadata?.role"
+   ],
+   "category": [
+    "Access Control",
+    "Authentication"
+   ]
+  }
+ ],
+ "safe": {
+  "files": [
+   "safe.ts"
+  ],
+  "lines": [
+   {
+    "file": "react/src/AdminGate.tsx",
+    "contains": "publicMetadata",
+    "not_category": "Access Control"
+   }
+  ]
+ }
+}
